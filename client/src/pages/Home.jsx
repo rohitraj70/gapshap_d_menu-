@@ -41,6 +41,8 @@ const getStableMenuOrder = (items) => {
 };
 
 const HOME_STATE_KEY = "gapshap_home_state";
+const HOME_CACHE_KEY = "gapshap_home_cache";
+const HOME_CACHE_TTL_MS = 5 * 60 * 1000;
 const INITIAL_VISIBLE_ITEMS = 12;
 const LOAD_MORE_COUNT = 8;
 
@@ -82,18 +84,41 @@ const readHomeState = () => {
   }
 };
 
+const readHomeCache = () => {
+  try {
+    return JSON.parse(localStorage.getItem(HOME_CACHE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+};
+
+const writeHomeCache = (payload) => {
+  try {
+    localStorage.setItem(HOME_CACHE_KEY, JSON.stringify({ ...payload, cachedAt: Date.now() }));
+  } catch {
+    // Ignore storage issues and keep menu working without cache.
+  }
+};
+
 const Home = () => {
   const savedState = readHomeState();
-  const [categories, setCategories] = useState([]);
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showSplash, setShowSplash] = useState(true);
-  const [menuReady, setMenuReady] = useState(false);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const cachedHome = readHomeCache();
+  const hasFreshHomeCache =
+    Array.isArray(cachedHome.items) &&
+    cachedHome.items.length > 0 &&
+    typeof cachedHome.cachedAt === "number" &&
+    Date.now() - cachedHome.cachedAt < HOME_CACHE_TTL_MS;
+
+  const [categories, setCategories] = useState(cachedHome.categories || []);
+  const [items, setItems] = useState(cachedHome.items || []);
+  const [loading, setLoading] = useState(!hasFreshHomeCache);
+  const [showSplash, setShowSplash] = useState(!hasFreshHomeCache);
+  const [menuReady, setMenuReady] = useState(hasFreshHomeCache);
+  const [categoriesLoading, setCategoriesLoading] = useState(!cachedHome.categories || !hasFreshHomeCache);
   const [search, setSearch] = useState(savedState.search || "");
   const [activeCategory, setActiveCategory] = useState(savedState.activeCategory || null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
-  const [cafeSettings, setCafeSettings] = useState({ acceptingOrders: true, customerCareNumber: "" });
+  const [cafeSettings, setCafeSettings] = useState(cachedHome.cafeSettings || { acceptingOrders: true, customerCareNumber: "" });
   const loadMoreRef = useRef(null);
 
   useEffect(() => {
@@ -144,6 +169,24 @@ const Home = () => {
 
   useEffect(() => {
     const load = async () => {
+      const cached = readHomeCache();
+      const hasValidCache =
+        Array.isArray(cached.items) &&
+        cached.items.length > 0 &&
+        typeof cached.cachedAt === "number" &&
+        Date.now() - cached.cachedAt < HOME_CACHE_TTL_MS;
+
+      if (hasValidCache) {
+        setCategories(cached.categories || []);
+        setItems(cached.items || []);
+        setCafeSettings(cached.cafeSettings || { acceptingOrders: true, customerCareNumber: "" });
+        setLoading(false);
+        setCategoriesLoading(false);
+        setShowSplash(false);
+        setMenuReady(true);
+        return;
+      }
+
       setLoading(true);
       setCategoriesLoading(true);
       try {
@@ -153,9 +196,15 @@ const Home = () => {
           fetchCafeSettings(),
         ]);
 
+        const orderedItems = getStableMenuOrder(menuRes.data.data);
         setCategories(catRes.data.data);
-        setItems(getStableMenuOrder(menuRes.data.data));
+        setItems(orderedItems);
         setCafeSettings(settingsRes.data.data);
+        writeHomeCache({
+          categories: catRes.data.data,
+          items: orderedItems,
+          cafeSettings: settingsRes.data.data,
+        });
       } catch (err) {
         console.error("Failed to load menu:", err);
       } finally {
