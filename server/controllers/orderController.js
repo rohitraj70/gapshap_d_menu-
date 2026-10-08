@@ -91,6 +91,37 @@ export const getOrders = asyncHandler(async (req, res) => {
   res.json({ success: true, count: orders.length, data: orders });
 });
 
+export const getOrderAnalytics = asyncHandler(async (req, res) => {
+  const now = new Date();
+
+  const startOfDay = new Date(now);
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const startOfWeek = new Date(now);
+  const dayIndex = (startOfWeek.getDay() + 6) % 7;
+  startOfWeek.setDate(startOfWeek.getDate() - dayIndex);
+  startOfWeek.setHours(0, 0, 0, 0);
+
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const [dayCount, weekCount, monthCount, totalCount] = await Promise.all([
+    Order.countDocuments({ createdAt: { $gte: startOfDay } }),
+    Order.countDocuments({ createdAt: { $gte: startOfWeek } }),
+    Order.countDocuments({ createdAt: { $gte: startOfMonth } }),
+    Order.countDocuments(),
+  ]);
+
+  res.json({
+    success: true,
+    data: {
+      today: dayCount,
+      thisWeek: weekCount,
+      thisMonth: monthCount,
+      total: totalCount,
+    },
+  });
+});
+
 export const getOrderById = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
 

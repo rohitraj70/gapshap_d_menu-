@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Tags, UtensilsCrossed, Heart, CheckCircle2, Phone, Power, Save, ClipboardList, Clock3, CircleCheck, CircleX } from "lucide-react";
+import { Tags, UtensilsCrossed, Heart, CheckCircle2, Phone, Power, Save, ClipboardList, Clock3, CircleCheck, CircleX, CalendarRange, BarChart3 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
-import { fetchCategories, fetchMenu, fetchCafeSettings, updateCafeSettings, getOrders } from "../../services/api";
+import { fetchCategories, fetchMenu, fetchCafeSettings, updateCafeSettings, getOrders, getOrderAnalytics } from "../../services/api";
 
 const StatCard = ({ icon: Icon, label, value, tint }) => (
   <div className="bg-white rounded-xl2 shadow-card p-4 sm:p-5 flex items-center gap-3 sm:gap-4">
@@ -32,14 +32,22 @@ const Dashboard = () => {
   const [settingsMessage, setSettingsMessage] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const [orderStats, setOrderStats] = useState({ total: 0, pending: 0, confirmed: 0, completed: 0, declined: 0 });
+  const [orderAnalytics, setOrderAnalytics] = useState({ today: 0, thisWeek: 0, thisMonth: 0, total: 0 });
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [catRes, menuRes, settingsRes, ordersRes] = await Promise.all([fetchCategories(), fetchMenu(), fetchCafeSettings(), getOrders()]);
+        const [catRes, menuRes, settingsRes, ordersRes, analyticsRes] = await Promise.all([
+          fetchCategories(),
+          fetchMenu(),
+          fetchCafeSettings(),
+          getOrders(),
+          getOrderAnalytics(),
+        ]);
         const items = menuRes.data.data;
         setSettings(settingsRes.data.data);
         updateOrderStats(ordersRes.data.data || []);
+        setOrderAnalytics(analyticsRes.data.data || { today: 0, thisWeek: 0, thisMonth: 0, total: 0 });
         setStats({
           categories: catRes.data.count,
           items: items.length,
@@ -58,8 +66,9 @@ const Dashboard = () => {
   useEffect(() => {
     const refreshOrderStats = async () => {
       try {
-        const response = await getOrders();
-        updateOrderStats(response.data.data || []);
+        const [ordersResponse, analyticsResponse] = await Promise.all([getOrders(), getOrderAnalytics()]);
+        updateOrderStats(ordersResponse.data.data || []);
+        setOrderAnalytics(analyticsResponse.data.data || { today: 0, thisWeek: 0, thisMonth: 0, total: 0 });
       } catch (error) {
         console.error(error);
       }
@@ -141,10 +150,18 @@ const Dashboard = () => {
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
               <h2 className="font-display text-xl font-bold text-brown-dark">Order analysis</h2>
-              <p className="text-xs text-brown-light">Orders from today</p>
+              <p className="text-xs text-brown-light">Daily, weekly, and monthly order trends</p>
             </div>
-            <ClipboardList size={20} className="text-accent" />
+            <BarChart3 size={20} className="text-accent" />
           </div>
+
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <OrderStatCard icon={CalendarRange} label="Today" value={orderAnalytics.today} tint="bg-accent/15 text-accent" />
+            <OrderStatCard icon={Clock3} label="This week" value={orderAnalytics.thisWeek} tint="bg-amber-100 text-amber-700" />
+            <OrderStatCard icon={ClipboardList} label="This month" value={orderAnalytics.thisMonth} tint="bg-sky-100 text-sky-700" />
+            <OrderStatCard icon={CheckCircle2} label="All time" value={orderAnalytics.total} tint="bg-emerald-100 text-emerald-700" />
+          </div>
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <OrderStatCard icon={ClipboardList} label="Total orders" value={orderStats.total} tint="bg-accent/15 text-accent" />
             <OrderStatCard icon={Clock3} label="Pending" value={orderStats.pending} tint="bg-amber-100 text-amber-700" />
