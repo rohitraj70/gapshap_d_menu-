@@ -35,7 +35,7 @@ export const fetchMenuByCategory = (categoryId) => api.get(`/menu/category/${cat
 // Orders
 export const createOrder = (payload) => api.post("/orders", payload);
 export const getOrders = () => api.get("/orders");
-export const getOrderAnalytics = () => api.get("/orders/analytics");
+export const getOrderAnalytics = (month) => api.get("/orders/analytics", { params: month ? { month } : {} });
 export const getOrderById = (id) => api.get(`/orders/${id}`);
 export const updateOrderStatus = (id, status, declineReason = "") => api.put(`/orders/${id}/status`, { status, declineReason });
 

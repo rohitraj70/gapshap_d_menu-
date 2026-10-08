@@ -92,32 +92,64 @@ export const getOrders = asyncHandler(async (req, res) => {
 });
 
 export const getOrderAnalytics = asyncHandler(async (req, res) => {
+  const { month } = req.query;
   const now = new Date();
+  const selectedMonthValue = month && /^\d{4}-\d{2}$/.test(month) ? month : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
-  const startOfDay = new Date(now);
+  const [year, monthNumber] = selectedMonthValue.split("-").map(Number);
+  const monthStart = new Date(year, monthNumber - 1, 1, 0, 0, 0, 0);
+  const monthEnd = new Date(year, monthNumber, 1, 0, 0, 0, 0);
+
+  const [monthOrders, allOrdersForRange, pendingCount, confirmedCount, completedCount, declinedCount] = await Promise.all([
+    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd } }).sort({ createdAt: -1 }),
+    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd } }),
+    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "pending" }),
+    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "confirmed" }),
+    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }),
+    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "declined" }),
+  ]);
+
+  const totalRevenue = allOrdersForRange.reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0);
+  const daysInMonth = new Date(year, monthNumber, 0).getDate();
+  const averagePerDay = daysInMonth > 0 ? Math.round((monthOrders.length / daysInMonth) * 10) / 10 : 0;
+
+  const dayCount = allOrdersForRange.filter((order) => {
+    const createdAt = new Date(order.createdAt);
+    const currentDate = new Date();
+    return createdAt.getFullYear() === currentDate.getFullYear() && createdAt.getMonth() === currentDate.getMonth() && createdAt.getDate() === currentDate.getDate();
+  }).length;
+
+  const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
-  const startOfWeek = new Date(now);
+  const startOfWeek = new Date();
   const dayIndex = (startOfWeek.getDay() + 6) % 7;
   startOfWeek.setDate(startOfWeek.getDate() - dayIndex);
   startOfWeek.setHours(0, 0, 0, 0);
 
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-  const [dayCount, weekCount, monthCount, totalCount] = await Promise.all([
+  const [todayCount, weekCount, monthCount, totalCount] = await Promise.all([
     Order.countDocuments({ createdAt: { $gte: startOfDay } }),
     Order.countDocuments({ createdAt: { $gte: startOfWeek } }),
-    Order.countDocuments({ createdAt: { $gte: startOfMonth } }),
+    Order.countDocuments({ createdAt: { $gte: new Date(year, monthNumber - 1, 1, 0, 0, 0, 0), $lt: monthEnd } }),
     Order.countDocuments(),
   ]);
 
   res.json({
     success: true,
     data: {
-      today: dayCount,
+      selectedMonth: selectedMonthValue,
+      today: todayCount,
       thisWeek: weekCount,
       thisMonth: monthCount,
       total: totalCount,
+      totalOrders: monthOrders.length,
+      pending: pendingCount,
+      confirmed: confirmedCount,
+      completed: completedCount,
+      declined: declinedCount,
+      totalRevenue,
+      averagePerDay,
+      daysInMonth,
     },
   });
 });
