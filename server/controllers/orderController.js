@@ -142,14 +142,15 @@ export const getOrderAnalytics = asyncHandler(async (req, res) => {
   const monthStart = new Date(year, monthNumber - 1, 1, 0, 0, 0, 0);
   const monthEnd = new Date(year, monthNumber, 1, 0, 0, 0, 0);
 
-  const [monthOrders, allCompletedOrdersForRange] = await Promise.all([
-    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }).sort({ createdAt: -1 }),
-    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }),
-  ]);
+  const completedOrders = await Order.find({
+    createdAt: { $gte: monthStart, $lt: monthEnd },
+    status: "completed",
+  }).sort({ createdAt: -1 }).lean();
 
-  const totalRevenue = allCompletedOrdersForRange.reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0);
+  const totalRevenue = completedOrders.reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0);
+  const totalOrders = completedOrders.length;
+  const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
   const daysInMonth = new Date(year, monthNumber, 0).getDate();
-  const averagePerDay = daysInMonth > 0 ? Math.round((monthOrders.length / daysInMonth) * 10) / 10 : 0;
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
@@ -159,31 +160,59 @@ export const getOrderAnalytics = asyncHandler(async (req, res) => {
   startOfWeek.setDate(startOfWeek.getDate() - dayIndex);
   startOfWeek.setHours(0, 0, 0, 0);
 
-  const [todayCount, weekCount, monthCount, totalCount] = await Promise.all([
+  const [todayCompleted, thisWeekCompleted, allCompletedCount] = await Promise.all([
     Order.countDocuments({ createdAt: { $gte: startOfDay }, status: "completed" }),
     Order.countDocuments({ createdAt: { $gte: startOfWeek }, status: "completed" }),
-    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }),
     Order.countDocuments({ status: "completed" }),
   ]);
 
-  const dailySummary = await OrderAnalytics.findOne({ dateKey: getDateKey() }).lean();
+  const monthlyTrendMap = new Map();
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const date = new Date(year, monthNumber - 1, day);
+    const label = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    monthlyTrendMap.set(String(day), { day, label, orders: 0, revenue: 0 });
+  }
+
+  completedOrders.forEach((order) => {
+    const orderDate = new Date(order.createdAt);
+    const dayKey = String(orderDate.getDate());
+    const current = monthlyTrendMap.get(dayKey) || { day: orderDate.getDate(), label: orderDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }), orders: 0, revenue: 0 };
+    current.orders += 1;
+    current.revenue += Number(order.totalAmount || 0);
+    monthlyTrendMap.set(dayKey, current);
+  });
+
+  const dayBreakdown = [...monthlyTrendMap.values()].map((entry) => ({
+    ...entry,
+    revenue: Number(entry.revenue || 0),
+    orders: Number(entry.orders || 0),
+  }));
+
+  const maxDailyRevenue = dayBreakdown.reduce((max, day) => Math.max(max, day.revenue), 0);
+  const bestDay = dayBreakdown.reduce((best, day) => {
+    if (!best || day.revenue > best.revenue) return day;
+    return best;
+  }, null) || { label: "No sales", orders: 0, revenue: 0 };
 
   res.json({
     success: true,
     data: {
       selectedMonth: selectedMonthValue,
-      today: dailySummary?.totalOrders ?? todayCount,
-      thisWeek: weekCount,
-      thisMonth: monthCount,
-      total: totalCount,
-      totalOrders: dailySummary?.totalOrders ?? monthOrders.length,
-      pending: 0,
-      confirmed: 0,
-      completed: dailySummary?.completed ?? monthOrders.length,
-      declined: 0,
-      totalRevenue: dailySummary?.totalRevenue ?? totalRevenue,
-      averagePerDay: dailySummary ? Math.round((dailySummary.totalOrders / (new Date().getDate() || 1)) * 10) / 10 : averagePerDay,
+      today: todayCompleted,
+      thisWeek: thisWeekCompleted,
+      thisMonth: totalOrders,
+      total: allCompletedCount,
+      totalOrders,
+      totalRevenue,
+      averageOrderValue,
+      averagePerDay: daysInMonth > 0 ? Number((totalRevenue / daysInMonth).toFixed(2)) : 0,
       daysInMonth,
+      completionRate: allCompletedCount > 0 ? Number(((allCompletedCount / Math.max(allCompletedCount, 1)) * 100).toFixed(1)) : 0,
+      bestDay,
+      dayBreakdown,
+      maxDailyRevenue,
+      revenueGrowth: 0,
+      notes: `${totalOrders} completed sales in ${selectedMonthValue}`,
     },
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Tags, UtensilsCrossed, Heart, CheckCircle2, Phone, Power, Save, ClipboardList, Clock3, CircleCheck, CircleX, CalendarRange } from "lucide-react";
+import { Tags, UtensilsCrossed, Heart, CheckCircle2, Phone, Power, Save, ClipboardList, Clock3, CircleCheck, CircleX, CalendarRange, TrendingUp, IndianRupee, DollarSign } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import { fetchCategories, fetchMenu, fetchCafeSettings, updateCafeSettings, getOrderAnalytics } from "../../services/api";
 
@@ -41,7 +41,20 @@ const Dashboard = () => {
   const [savingSettings, setSavingSettings] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
   const [orderStats, setOrderStats] = useState(emptyOrderStats);
-  const [orderAnalytics, setOrderAnalytics] = useState({ today: 0, thisWeek: 0, thisMonth: 0, total: 0, totalOrders: 0, totalRevenue: 0, averagePerDay: 0, daysInMonth: 0 });
+  const [orderAnalytics, setOrderAnalytics] = useState({
+    today: 0,
+    thisWeek: 0,
+    thisMonth: 0,
+    total: 0,
+    totalOrders: 0,
+    totalRevenue: 0,
+    averageOrderValue: 0,
+    averagePerDay: 0,
+    daysInMonth: 0,
+    bestDay: { label: "No sales", revenue: 0, orders: 0 },
+    dayBreakdown: [],
+    maxDailyRevenue: 0,
+  });
 
   useEffect(() => {
     const load = async () => {
@@ -79,49 +92,31 @@ const Dashboard = () => {
           total: 0,
           totalOrders: 0,
           totalRevenue: 0,
+          averageOrderValue: 0,
           averagePerDay: 0,
           daysInMonth: 0,
+          bestDay: { label: "No sales", revenue: 0, orders: 0 },
+          dayBreakdown: [],
+          maxDailyRevenue: 0,
         };
 
         setOrderAnalytics(selectedMonthData);
         setOrderStats({
           total: selectedMonthData.totalOrders || 0,
-          pending: selectedMonthData.pending || 0,
-          confirmed: selectedMonthData.confirmed || 0,
-          completed: selectedMonthData.completed || 0,
-          declined: selectedMonthData.declined || 0,
+          pending: 0,
+          confirmed: 0,
+          completed: selectedMonthData.totalOrders || 0,
+          declined: 0,
         });
       } catch (error) {
         console.error(error);
       }
     };
 
-
     refreshOrderStats();
     const interval = setInterval(refreshOrderStats, 15000);
     return () => clearInterval(interval);
   }, [selectedMonth]);
-
-  const updateOrderStats = (data) => {
-    if (Array.isArray(data)) {
-      setOrderStats({
-        total: data.length,
-        pending: data.filter((order) => order.status === "pending").length,
-        confirmed: data.filter((order) => order.status === "confirmed").length,
-        completed: data.filter((order) => order.status === "completed").length,
-        declined: data.filter((order) => order.status === "declined").length,
-      });
-      return;
-    }
-
-    setOrderStats({
-      total: Number(data?.totalOrders || 0),
-      pending: Number(data?.pending || 0),
-      confirmed: Number(data?.confirmed || 0),
-      completed: Number(data?.completed || 0),
-      declined: Number(data?.declined || 0),
-    });
-  };
 
   const saveSettings = async (event) => {
     event.preventDefault();
@@ -138,6 +133,8 @@ const Dashboard = () => {
       setSavingSettings(false);
     }
   };
+
+  const maxBarValue = Math.max(orderAnalytics.maxDailyRevenue || 1, 1);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-cream">
@@ -182,10 +179,10 @@ const Dashboard = () => {
         )}
 
         <section className="mt-6">
-          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="font-display text-xl font-bold text-brown-dark">Completed order analytics</h2>
-              <p className="text-xs text-brown-light">Insights are based only on completed orders</p>
+              <h2 className="font-display text-xl font-bold text-brown-dark">Completed sales analytics</h2>
+              <p className="text-xs text-brown-light">Manager view based only on completed orders</p>
             </div>
             <label className="flex items-center gap-2 rounded-xl border border-brown/10 bg-white px-3 py-2 shadow-card text-sm text-brown-dark">
               <CalendarRange size={16} className="text-accent" />
@@ -198,19 +195,44 @@ const Dashboard = () => {
             </label>
           </div>
 
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <OrderStatCard icon={CalendarRange} label="Selected month" value={orderStats.total} tint="bg-accent/15 text-accent" />
-            <OrderStatCard icon={Clock3} label="Avg / day" value={orderAnalytics.averagePerDay} tint="bg-amber-100 text-amber-700" />
-            <OrderStatCard icon={ClipboardList} label="Revenue" value={`₹${Number(orderAnalytics.totalRevenue || 0).toLocaleString("en-IN")}`} tint="bg-sky-100 text-sky-700" />
-            <OrderStatCard icon={CheckCircle2} label="Days" value={orderAnalytics.daysInMonth || 0} tint="bg-emerald-100 text-emerald-700" />
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <OrderStatCard icon={IndianRupee} label="Revenue" value={`₹${Number(orderAnalytics.totalRevenue || 0).toLocaleString("en-IN")}`} tint="bg-accent/15 text-accent" />
+            <OrderStatCard icon={ClipboardList} label="Completed orders" value={orderAnalytics.totalOrders || 0} tint="bg-sky-100 text-sky-700" />
+            <OrderStatCard icon={TrendingUp} label="Avg. order value" value={`₹${Number(orderAnalytics.averageOrderValue || 0).toLocaleString("en-IN")}`} tint="bg-amber-100 text-amber-700" />
+            <OrderStatCard icon={CalendarRange} label="Best day" value={orderAnalytics.bestDay?.label || "No sales"} tint="bg-emerald-100 text-emerald-700" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <OrderStatCard icon={ClipboardList} label="Total orders" value={orderStats.total} tint="bg-accent/15 text-accent" />
-            <OrderStatCard icon={Clock3} label="Pending" value={orderStats.pending} tint="bg-amber-100 text-amber-700" />
-            <OrderStatCard icon={CircleCheck} label="Confirmed" value={orderStats.confirmed} tint="bg-emerald-100 text-emerald-700" />
-            <OrderStatCard icon={CheckCircle2} label="Completed" value={orderStats.completed} tint="bg-sky-100 text-sky-700" />
-            <OrderStatCard icon={CircleX} label="Declined" value={orderStats.declined} tint="bg-rose-100 text-rose-700" />
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <OrderStatCard icon={Clock3} label="Today" value={orderAnalytics.today || 0} tint="bg-amber-100 text-amber-700" />
+            <OrderStatCard icon={CircleCheck} label="This week" value={orderAnalytics.thisWeek || 0} tint="bg-emerald-100 text-emerald-700" />
+            <OrderStatCard icon={CalendarRange} label="This month" value={orderAnalytics.thisMonth || 0} tint="bg-sky-100 text-sky-700" />
+            <OrderStatCard icon={TrendingUp} label="All-time completed" value={orderAnalytics.total || 0} tint="bg-violet-100 text-violet-700" />
+          </div>
+
+          <div className="rounded-2xl border border-brown/10 bg-white p-4 shadow-card sm:p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-xl font-bold text-brown-dark">Daily revenue trend</h3>
+                <p className="text-xs text-brown-light">Completed sales by day</p>
+              </div>
+              <div className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                ₹{Number(orderAnalytics.bestDay?.revenue || 0).toLocaleString("en-IN")} peak
+              </div>
+            </div>
+
+            <div className="flex h-40 items-end gap-2 overflow-x-auto pb-2">
+              {orderAnalytics.dayBreakdown?.length ? orderAnalytics.dayBreakdown.map((day) => (
+                <div key={`${day.day}-${day.label}`} className="flex min-w-[32px] flex-1 flex-col items-center gap-2">
+                  <div className="flex w-full items-end justify-center rounded-t-xl bg-gradient-to-t from-accent to-amber-400/80" style={{ height: `${Math.max((day.revenue / maxBarValue) * 100, day.revenue > 0 ? 12 : 0)}%` }} title={`${day.label}: ₹${day.revenue}`} />
+                  <div className="text-center">
+                    <div className="text-[10px] font-semibold text-brown-light">{day.day}</div>
+                    <div className="text-[10px] text-brown-light">₹{day.revenue}</div>
+                  </div>
+                </div>
+              )) : (
+                <div className="flex h-full w-full items-center justify-center text-sm text-brown-light">No completed sales in this month.</div>
+              )}
+            </div>
           </div>
         </section>
 
