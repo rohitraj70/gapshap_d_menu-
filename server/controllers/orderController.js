@@ -6,14 +6,15 @@ import { ensureOrdersAreOpen } from "./settingsController.js";
 import { getDateKey, getNextMidnight, getStartOfCurrentDay } from "../utils/orderRetention.js";
 
 const buildOrderAnalyticsSummary = (orders = []) => {
-  const totalRevenue = orders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
+  const confirmedOrders = orders.filter((order) => order.status === "confirmed");
+  const totalRevenue = confirmedOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
 
   return {
-    totalOrders: orders.length,
-    pending: orders.filter((order) => order.status === "pending").length,
-    confirmed: orders.filter((order) => order.status === "confirmed").length,
-    completed: orders.filter((order) => order.status === "completed").length,
-    declined: orders.filter((order) => order.status === "declined").length,
+    totalOrders: confirmedOrders.length,
+    pending: 0,
+    confirmed: confirmedOrders.length,
+    completed: 0,
+    declined: 0,
     totalRevenue,
   };
 };
