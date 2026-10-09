@@ -6,14 +6,14 @@ import { ensureOrdersAreOpen } from "./settingsController.js";
 import { getDateKey, getNextMidnight, getStartOfCurrentDay } from "../utils/orderRetention.js";
 
 const buildOrderAnalyticsSummary = (orders = []) => {
-  const confirmedOrders = orders.filter((order) => order.status === "confirmed");
-  const totalRevenue = confirmedOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
+  const completedOrders = orders.filter((order) => order.status === "completed");
+  const totalRevenue = completedOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
 
   return {
-    totalOrders: confirmedOrders.length,
+    totalOrders: completedOrders.length,
     pending: 0,
-    confirmed: confirmedOrders.length,
-    completed: 0,
+    confirmed: 0,
+    completed: completedOrders.length,
     declined: 0,
     totalRevenue,
   };
@@ -142,16 +142,12 @@ export const getOrderAnalytics = asyncHandler(async (req, res) => {
   const monthStart = new Date(year, monthNumber - 1, 1, 0, 0, 0, 0);
   const monthEnd = new Date(year, monthNumber, 1, 0, 0, 0, 0);
 
-  const [monthOrders, allOrdersForRange, pendingCount, confirmedCount, completedCount, declinedCount] = await Promise.all([
-    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd } }).sort({ createdAt: -1 }),
-    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd } }),
-    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "pending" }),
-    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "confirmed" }),
-    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }),
-    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "declined" }),
+  const [monthOrders, allCompletedOrdersForRange] = await Promise.all([
+    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }).sort({ createdAt: -1 }),
+    Order.find({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }),
   ]);
 
-  const totalRevenue = allOrdersForRange.reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0);
+  const totalRevenue = allCompletedOrdersForRange.reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0);
   const daysInMonth = new Date(year, monthNumber, 0).getDate();
   const averagePerDay = daysInMonth > 0 ? Math.round((monthOrders.length / daysInMonth) * 10) / 10 : 0;
 
@@ -164,10 +160,10 @@ export const getOrderAnalytics = asyncHandler(async (req, res) => {
   startOfWeek.setHours(0, 0, 0, 0);
 
   const [todayCount, weekCount, monthCount, totalCount] = await Promise.all([
-    Order.countDocuments({ createdAt: { $gte: startOfDay } }),
-    Order.countDocuments({ createdAt: { $gte: startOfWeek } }),
-    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd } }),
-    Order.countDocuments(),
+    Order.countDocuments({ createdAt: { $gte: startOfDay }, status: "completed" }),
+    Order.countDocuments({ createdAt: { $gte: startOfWeek }, status: "completed" }),
+    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd }, status: "completed" }),
+    Order.countDocuments({ status: "completed" }),
   ]);
 
   const dailySummary = await OrderAnalytics.findOne({ dateKey: getDateKey() }).lean();
@@ -181,10 +177,10 @@ export const getOrderAnalytics = asyncHandler(async (req, res) => {
       thisMonth: monthCount,
       total: totalCount,
       totalOrders: dailySummary?.totalOrders ?? monthOrders.length,
-      pending: dailySummary?.pending ?? pendingCount,
-      confirmed: dailySummary?.confirmed ?? confirmedCount,
-      completed: dailySummary?.completed ?? completedCount,
-      declined: dailySummary?.declined ?? declinedCount,
+      pending: 0,
+      confirmed: 0,
+      completed: dailySummary?.completed ?? monthOrders.length,
+      declined: 0,
       totalRevenue: dailySummary?.totalRevenue ?? totalRevenue,
       averagePerDay: dailySummary ? Math.round((dailySummary.totalOrders / (new Date().getDate() || 1)) * 10) / 10 : averagePerDay,
       daysInMonth,

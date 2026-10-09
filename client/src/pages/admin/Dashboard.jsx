@@ -184,8 +184,8 @@ const Dashboard = () => {
         <section className="mt-6">
           <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="font-display text-xl font-bold text-brown-dark">Order analysis</h2>
-              <p className="text-xs text-brown-light">Insights for the selected month</p>
+              <h2 className="font-display text-xl font-bold text-brown-dark">Completed order analytics</h2>
+              <p className="text-xs text-brown-light">Insights are based only on completed orders</p>
             </div>
             <label className="flex items-center gap-2 rounded-xl border border-brown/10 bg-white px-3 py-2 shadow-card text-sm text-brown-dark">
               <CalendarRange size={16} className="text-accent" />
