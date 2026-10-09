@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
-import { Tags, UtensilsCrossed, Heart, CheckCircle2, Phone, Power, Save, ClipboardList, Clock3, CircleCheck, CircleX, CalendarRange, BarChart3 } from "lucide-react";
+import { Tags, UtensilsCrossed, Heart, CheckCircle2, Phone, Power, Save, ClipboardList, Clock3, CircleCheck, CircleX, CalendarRange } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
-import { fetchCategories, fetchMenu, fetchCafeSettings, updateCafeSettings, getOrders, getOrderAnalytics } from "../../services/api";
+import { fetchCategories, fetchMenu, fetchCafeSettings, updateCafeSettings, getOrderAnalytics } from "../../services/api";
+
+const emptyOrderStats = {
+  total: 0,
+  pending: 0,
+  confirmed: 0,
+  completed: 0,
+  declined: 0,
+};
 
 const StatCard = ({ icon: Icon, label, value, tint }) => (
   <div className="bg-white rounded-xl2 shadow-card p-4 sm:p-5 flex items-center gap-3 sm:gap-4">
@@ -32,21 +40,19 @@ const Dashboard = () => {
   const [settingsMessage, setSettingsMessage] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [orderStats, setOrderStats] = useState({ total: 0, pending: 0, confirmed: 0, completed: 0, declined: 0 });
+  const [orderStats, setOrderStats] = useState(emptyOrderStats);
   const [orderAnalytics, setOrderAnalytics] = useState({ today: 0, thisWeek: 0, thisMonth: 0, total: 0, totalOrders: 0, totalRevenue: 0, averagePerDay: 0, daysInMonth: 0 });
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [catRes, menuRes, settingsRes, ordersRes] = await Promise.all([
+        const [catRes, menuRes, settingsRes] = await Promise.all([
           fetchCategories(),
           fetchMenu(),
           fetchCafeSettings(),
-          getOrders(),
         ]);
         const items = menuRes.data.data;
         setSettings(settingsRes.data.data);
-        updateOrderStats(ordersRes.data.data || []);
         setStats({
           categories: catRes.data.count,
           items: items.length,
@@ -90,18 +96,30 @@ const Dashboard = () => {
       }
     };
 
+
     refreshOrderStats();
     const interval = setInterval(refreshOrderStats, 15000);
     return () => clearInterval(interval);
   }, [selectedMonth]);
 
-  const updateOrderStats = (orders) => {
+  const updateOrderStats = (data) => {
+    if (Array.isArray(data)) {
+      setOrderStats({
+        total: data.length,
+        pending: data.filter((order) => order.status === "pending").length,
+        confirmed: data.filter((order) => order.status === "confirmed").length,
+        completed: data.filter((order) => order.status === "completed").length,
+        declined: data.filter((order) => order.status === "declined").length,
+      });
+      return;
+    }
+
     setOrderStats({
-      total: orders.length,
-      pending: orders.filter((order) => order.status === "pending").length,
-      confirmed: orders.filter((order) => order.status === "confirmed").length,
-      completed: orders.filter((order) => order.status === "completed").length,
-      declined: orders.filter((order) => order.status === "declined").length,
+      total: Number(data?.totalOrders || 0),
+      pending: Number(data?.pending || 0),
+      confirmed: Number(data?.confirmed || 0),
+      completed: Number(data?.completed || 0),
+      declined: Number(data?.declined || 0),
     });
   };
 

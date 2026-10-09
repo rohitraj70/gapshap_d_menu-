@@ -15,7 +15,7 @@ const FavoriteButton = ({ item, size = 18, className = "" }) => {
       }}
       aria-label={active ? "Remove from favorites" : "Add to favorites"}
       aria-pressed={active}
-      className={`details-control flex h-9 w-9 items-center justify-center rounded-full bg-[#f8eee3]/90 text-[#2b211c] shadow-card backdrop-blur transition-colors dark:bg-[#2b211c]/90 dark:text-[#fff8f0] ${className}`}
+      className={`details-control flex h-9 w-9 items-center justify-center rounded-full bg-[#1f1714]/90 text-[#f8f0e8] shadow-card backdrop-blur transition-colors border border-[#4d3b31] ${className}`}
     >
       <Heart
         size={size}

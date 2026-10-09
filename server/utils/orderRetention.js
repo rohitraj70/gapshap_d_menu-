@@ -44,3 +44,9 @@ export const getMidnightForDate = (date = new Date(), dayOffset = 0) => {
 export const getStartOfCurrentDay = (date = new Date()) => getMidnightForDate(date);
 
 export const getNextMidnight = (date = new Date()) => getMidnightForDate(date, 1);
+
+export const getDateKey = (date = new Date()) => {
+  const safeDate = normalizeDate(date);
+  const { year, month, day } = getTimeZoneParts(safeDate);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};

@@ -1,8 +1,46 @@
 import asyncHandler from "express-async-handler";
 import Order from "../models/Order.js";
+import OrderAnalytics from "../models/OrderAnalytics.js";
 import { notifyTelegramNewOrder } from "../utils/telegram.js";
 import { ensureOrdersAreOpen } from "./settingsController.js";
-import { getStartOfCurrentDay } from "../utils/orderRetention.js";
+import { getDateKey, getNextMidnight, getStartOfCurrentDay } from "../utils/orderRetention.js";
+
+const buildOrderAnalyticsSummary = (orders = []) => {
+  const totalRevenue = orders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
+
+  return {
+    totalOrders: orders.length,
+    pending: orders.filter((order) => order.status === "pending").length,
+    confirmed: orders.filter((order) => order.status === "confirmed").length,
+    completed: orders.filter((order) => order.status === "completed").length,
+    declined: orders.filter((order) => order.status === "declined").length,
+    totalRevenue,
+  };
+};
+
+const syncOrderAnalytics = async (date = new Date()) => {
+  const dateKey = getDateKey(date);
+  const startOfDay = getStartOfCurrentDay(date);
+  const endOfDay = getNextMidnight(date);
+
+  const orders = await Order.find({
+    createdAt: { $gte: startOfDay, $lt: endOfDay },
+  }).lean();
+
+  const summary = buildOrderAnalyticsSummary(orders);
+
+  await OrderAnalytics.findOneAndUpdate(
+    { dateKey },
+    {
+      ...summary,
+      dateKey,
+      lastUpdated: new Date(),
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  return summary;
+};
 
 export const createOrder = asyncHandler(async (req, res) => {
   if (!(await ensureOrdersAreOpen())) {
@@ -82,6 +120,7 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   notifyTelegramNewOrder(order);
+  await syncOrderAnalytics(order.createdAt);
 
   res.status(201).json({ success: true, data: order });
 });
@@ -94,7 +133,9 @@ export const getOrders = asyncHandler(async (req, res) => {
 export const getOrderAnalytics = asyncHandler(async (req, res) => {
   const { month } = req.query;
   const now = new Date();
-  const selectedMonthValue = month && /^\d{4}-\d{2}$/.test(month) ? month : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const selectedMonthValue = month && /^\d{4}-\d{2}$/.test(month)
+    ? month
+    : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
   const [year, monthNumber] = selectedMonthValue.split("-").map(Number);
   const monthStart = new Date(year, monthNumber - 1, 1, 0, 0, 0, 0);
@@ -113,12 +154,6 @@ export const getOrderAnalytics = asyncHandler(async (req, res) => {
   const daysInMonth = new Date(year, monthNumber, 0).getDate();
   const averagePerDay = daysInMonth > 0 ? Math.round((monthOrders.length / daysInMonth) * 10) / 10 : 0;
 
-  const dayCount = allOrdersForRange.filter((order) => {
-    const createdAt = new Date(order.createdAt);
-    const currentDate = new Date();
-    return createdAt.getFullYear() === currentDate.getFullYear() && createdAt.getMonth() === currentDate.getMonth() && createdAt.getDate() === currentDate.getDate();
-  }).length;
-
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
@@ -130,28 +165,53 @@ export const getOrderAnalytics = asyncHandler(async (req, res) => {
   const [todayCount, weekCount, monthCount, totalCount] = await Promise.all([
     Order.countDocuments({ createdAt: { $gte: startOfDay } }),
     Order.countDocuments({ createdAt: { $gte: startOfWeek } }),
-    Order.countDocuments({ createdAt: { $gte: new Date(year, monthNumber - 1, 1, 0, 0, 0, 0), $lt: monthEnd } }),
+    Order.countDocuments({ createdAt: { $gte: monthStart, $lt: monthEnd } }),
     Order.countDocuments(),
   ]);
+
+  const dailySummary = await OrderAnalytics.findOne({ dateKey: getDateKey() }).lean();
 
   res.json({
     success: true,
     data: {
       selectedMonth: selectedMonthValue,
-      today: todayCount,
+      today: dailySummary?.totalOrders ?? todayCount,
       thisWeek: weekCount,
       thisMonth: monthCount,
       total: totalCount,
-      totalOrders: monthOrders.length,
-      pending: pendingCount,
-      confirmed: confirmedCount,
-      completed: completedCount,
-      declined: declinedCount,
-      totalRevenue,
-      averagePerDay,
+      totalOrders: dailySummary?.totalOrders ?? monthOrders.length,
+      pending: dailySummary?.pending ?? pendingCount,
+      confirmed: dailySummary?.confirmed ?? confirmedCount,
+      completed: dailySummary?.completed ?? completedCount,
+      declined: dailySummary?.declined ?? declinedCount,
+      totalRevenue: dailySummary?.totalRevenue ?? totalRevenue,
+      averagePerDay: dailySummary ? Math.round((dailySummary.totalOrders / (new Date().getDate() || 1)) * 10) / 10 : averagePerDay,
       daysInMonth,
     },
   });
+});
+
+export const getDashboardOrderStats = asyncHandler(async (req, res) => {
+  const dateKey = getDateKey();
+  const analytics = await OrderAnalytics.findOne({ dateKey }).lean();
+
+  if (!analytics) {
+    const emptySummary = {
+      dateKey,
+      totalOrders: 0,
+      pending: 0,
+      confirmed: 0,
+      completed: 0,
+      declined: 0,
+      totalRevenue: 0,
+      lastUpdated: new Date(),
+    };
+
+    res.json({ success: true, data: emptySummary });
+    return;
+  }
+
+  res.json({ success: true, data: analytics });
 });
 
 export const getOrderById = asyncHandler(async (req, res) => {
@@ -183,6 +243,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   order.status = status;
   order.declineReason = status === "declined" ? (typeof declineReason === "string" ? declineReason.trim() : "") : "";
   await order.save();
+  await syncOrderAnalytics(order.createdAt);
 
   if (global.io) {
     global.io.to(`order:${id}`).emit("order:status-updated", {
