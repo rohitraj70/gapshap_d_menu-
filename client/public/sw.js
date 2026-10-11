@@ -28,6 +28,40 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data?.json() || {};
+  } catch {
+    payload = { body: event.data?.text() || "Your order status has changed." };
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title || "Gapshap Cafe order update", {
+      body: payload.body || "Your order status has changed.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: payload.orderId ? `gapshap-order-${payload.orderId}` : "gapshap-order-update",
+      data: { url: payload.url || "/" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = new URL(event.notification.data?.url || "/", self.location.origin).toString();
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const appClient = clients.find((client) => new URL(client.url).origin === self.location.origin);
+      if (appClient) {
+        return appClient.navigate(targetUrl).then((client) => client?.focus() || appClient.focus());
+      }
+      return self.clients.openWindow(targetUrl);
+    })
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const requestUrl = new URL(request.url);

@@ -12,6 +12,17 @@ const orderItemSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const pushSubscriptionSchema = new mongoose.Schema(
+  {
+    endpoint: { type: String, required: true, maxlength: 2048 },
+    keys: {
+      p256dh: { type: String, required: true },
+      auth: { type: String, required: true },
+    },
+  },
+  { _id: false }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     customerName: { type: String, required: true, trim: true },
@@ -32,9 +43,24 @@ const orderSchema = new mongoose.Schema(
     totalAmount: { type: Number, required: true, min: 0 },
     notes: { type: String, default: "" },
     declineReason: { type: String, default: "" },
+    pushSubscriptions: { type: [pushSubscriptionSchema], default: [], select: false },
     expiresAt: { type: Date, default: getNextMidnight },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: {
+      transform: (_document, result) => {
+        delete result.pushSubscriptions;
+        return result;
+      },
+    },
+    toObject: {
+      transform: (_document, result) => {
+        delete result.pushSubscriptions;
+        return result;
+      },
+    },
+  }
 );
 
 orderSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

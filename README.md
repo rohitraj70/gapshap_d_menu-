@@ -5,7 +5,7 @@ A mobile-first digital menu for Gapshap Cafe, built on the MERN stack. Customers
 ## Stack
 
 - **Frontend:** React (Vite) + Tailwind CSS + Framer Motion + Lucide icons
-- **Backend:** Node.js + Express
+- **Backend:** Node.js + Express + Web Push for installed-app order alerts
 - **Database:** MongoDB + Mongoose
 - **Auth:** JWT (admin only)
 - **Images:** Cloudinary
@@ -101,6 +101,7 @@ The customer's "My Selection" list lives in `localStorage` via `FavoritesContext
 
 - **Frontend → Vercel:** import the `client/` folder as the project root, set `VITE_API_URL` to your deployed API URL. `vercel.json` handles SPA routing so deep links like `/food/:id` work on refresh.
 - **Backend → Render:** `render.yaml` at the repo root defines a Node web service rooted at `server/`. Set `MONGO_URI`, `JWT_SECRET`, `CLOUDINARY_*`, and `CLIENT_URL` (your Vercel URL) as environment variables in the Render dashboard.
+- **Android order notifications:** run `cd server && npm install && npx web-push generate-vapid-keys` once. Add the generated public and private keys to Render as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`, and set `VAPID_SUBJECT` to a contact such as `mailto:owner@yourdomain.com`. Keep the same key pair between deployments and never expose the private key to the client. After deploying the API, Android users can enable notifications from an order-status page in the installed app; they must grant notification permission. The regular website does not show this option.
 - **Database → MongoDB Atlas:** create a free cluster, add your Render service's IP (or `0.0.0.0/0` for simplicity) to the network access list, and use the connection string as `MONGO_URI`.
 - **Images → Cloudinary:** create a free account, grab your cloud name/API key/secret from the dashboard, and set them as backend env vars — uploads go straight from the admin panel to Cloudinary via `multer-storage-cloudinary`.
 

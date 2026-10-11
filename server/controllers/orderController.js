@@ -2,6 +2,7 @@ import asyncHandler from "express-async-handler";
 import Order from "../models/Order.js";
 import OrderAnalytics from "../models/OrderAnalytics.js";
 import { notifyTelegramNewOrder } from "../utils/telegram.js";
+import { sendOrderStatusPushNotifications } from "../utils/webPush.js";
 import { ensureOrdersAreOpen } from "./settingsController.js";
 import { getDateKey, getNextMidnight, getStartOfCurrentDay } from "../utils/orderRetention.js";
 
@@ -249,6 +250,98 @@ export const getOrderById = asyncHandler(async (req, res) => {
   res.json({ success: true, data: order });
 });
 
+export const getOrderPushNotificationConfig = asyncHandler(async (_req, res) => {
+  const configured = Boolean(
+    process.env.VAPID_PUBLIC_KEY &&
+    process.env.VAPID_PRIVATE_KEY &&
+    process.env.VAPID_SUBJECT
+  );
+
+  res.json({
+    success: true,
+    data: {
+      enabled: configured,
+      publicKey: configured ? process.env.VAPID_PUBLIC_KEY : "",
+    },
+  });
+});
+
+export const saveOrderPushSubscription = asyncHandler(async (req, res) => {
+  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY || !process.env.VAPID_SUBJECT) {
+    res.status(503);
+    throw new Error("Order notifications are not configured");
+  }
+
+  const subscription = req.body?.subscription;
+  const endpoint = subscription?.endpoint;
+  const p256dh = subscription?.keys?.p256dh;
+  const auth = subscription?.keys?.auth;
+
+  let endpointUrl;
+  try {
+    endpointUrl = new URL(endpoint);
+  } catch {
+    res.status(400);
+    throw new Error("A valid push subscription is required");
+  }
+
+  if (
+    endpointUrl.protocol !== "https:"
+    || endpoint.length > 2048
+    || typeof p256dh !== "string"
+    || p256dh.length > 256
+    || typeof auth !== "string"
+    || auth.length > 256
+  ) {
+    res.status(400);
+    throw new Error("A valid push subscription is required");
+  }
+
+  const order = await Order.findById(req.params.id).select("+pushSubscriptions");
+  if (!order) {
+    res.status(404);
+    throw new Error("Order not found");
+  }
+  if (["completed", "declined"].includes(order.status)) {
+    res.status(409);
+    throw new Error("Notifications are no longer available for this order");
+  }
+
+  order.pushSubscriptions = order.pushSubscriptions.filter(
+    (savedSubscription) => savedSubscription.endpoint !== endpoint
+  );
+  if (order.pushSubscriptions.length >= 5) {
+    res.status(409);
+    throw new Error("This order already has the maximum number of notification devices");
+  }
+
+  order.pushSubscriptions.push({ endpoint, keys: { p256dh, auth } });
+  await order.save();
+
+  res.status(201).json({ success: true });
+});
+
+export const removeOrderPushSubscription = asyncHandler(async (req, res) => {
+  const { endpoint } = req.body || {};
+  if (typeof endpoint !== "string" || endpoint.length > 2048) {
+    res.status(400);
+    throw new Error("A valid push subscription endpoint is required");
+  }
+
+  const order = await Order.findById(req.params.id).select("+pushSubscriptions");
+  if (!order) {
+    res.status(404);
+    throw new Error("Order not found");
+  }
+
+  order.pushSubscriptions = order.pushSubscriptions.filter(
+    (savedSubscription) => savedSubscription.endpoint !== endpoint
+  );
+  await order.save();
+
+  res.json({ success: true });
+});
+
 export const updateOrderStatus = asyncHandler(async (req, res) => {
   const { status, declineReason } = req.body;
   const { id } = req.params;
@@ -258,16 +351,23 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     throw new Error("Valid order status is required");
   }
 
-  const order = await Order.findById(id);
+  const order = await Order.findById(id).select("+pushSubscriptions");
   if (!order) {
     res.status(404);
     throw new Error("Order not found");
   }
 
+  const statusChanged = order.status !== status;
   order.status = status;
   order.declineReason = status === "declined" ? (typeof declineReason === "string" ? declineReason.trim() : "") : "";
   await order.save();
   await syncOrderAnalytics(order.createdAt);
+
+  if (statusChanged) {
+    sendOrderStatusPushNotifications(order).catch((error) => {
+      console.error("Unable to send order push notifications:", error.message);
+    });
+  }
 
   if (global.io) {
     global.io.to(`order:${id}`).emit("order:status-updated", {

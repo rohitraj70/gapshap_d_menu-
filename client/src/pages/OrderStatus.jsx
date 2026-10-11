@@ -1,8 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { io } from "socket.io-client";
-import { CheckCircle2, Clock3, XCircle, ArrowLeft, Send } from "lucide-react";
-import { API_BASE_URL, getOrderById, submitFeedback } from "../services/api";
+import { Bell, BellOff, CheckCircle2, Clock3, XCircle, ArrowLeft, Send } from "lucide-react";
+import {
+  API_BASE_URL,
+  getOrderById,
+  getOrderPushNotificationConfig,
+  removeOrderPushSubscription,
+  saveOrderPushSubscription,
+  submitFeedback,
+} from "../services/api";
+
+const orderPushStorageKey = (orderId) => `gapshap_order_push_${orderId}`;
+
+const getApplicationServerKey = (base64Key) => {
+  const paddedKey = `${base64Key}${"=".repeat((4 - (base64Key.length % 4)) % 4)}`;
+  const base64 = paddedKey.replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  return Uint8Array.from(rawData, (character) => character.charCodeAt(0));
+};
 
 const statusConfig = {
   pending: {
@@ -61,10 +77,57 @@ const OrderStatus = () => {
   const [feedbackError, setFeedbackError] = useState("");
   const [feedbackSuccess, setFeedbackSuccess] = useState("");
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [isInstalledAndroid, setIsInstalledAndroid] = useState(false);
+  const [pushConfig, setPushConfig] = useState(null);
+  const [pushConfigError, setPushConfigError] = useState("");
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
+  const [pushError, setPushError] = useState("");
   const navigate = useNavigate();
   const socketRef = useRef(null);
 
   const orderId = searchParams.get("id");
+
+  useEffect(() => {
+    const standalone = window.matchMedia("(display-mode: standalone)").matches
+      || navigator.standalone === true;
+    const android = /Android/i.test(navigator.userAgent);
+    const supported = android
+      && standalone
+      && "serviceWorker" in navigator
+      && "PushManager" in window
+      && "Notification" in window;
+
+    setIsInstalledAndroid(supported);
+  }, []);
+
+  useEffect(() => {
+    if (!isInstalledAndroid || !orderId) return undefined;
+
+    let isMounted = true;
+    getOrderPushNotificationConfig()
+      .then(async (response) => {
+        if (!isMounted) return;
+        const config = response.data.data;
+        setPushConfig(config);
+        if (!config.enabled) return;
+
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        const savedEndpoint = localStorage.getItem(orderPushStorageKey(orderId));
+        if (isMounted && subscription?.endpoint === savedEndpoint) {
+          setPushEnabled(true);
+        }
+      })
+      .catch(() => {
+        if (isMounted) setPushConfigError("Order notifications are temporarily unavailable.");
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isInstalledAndroid, orderId]);
 
   useEffect(() => {
     if (!orderId) {
@@ -189,6 +252,59 @@ const OrderStatus = () => {
     }
   };
 
+  const handlePushNotifications = async () => {
+    if (!pushConfig?.enabled || !orderId) return;
+
+    setPushBusy(true);
+    setPushError("");
+    setPushMessage("");
+
+    try {
+      if (pushEnabled) {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        const endpoint = subscription?.endpoint || localStorage.getItem(orderPushStorageKey(orderId));
+        if (endpoint) await removeOrderPushSubscription(orderId, endpoint);
+        localStorage.removeItem(orderPushStorageKey(orderId));
+        setPushEnabled(false);
+        setPushMessage("Order notifications are off for this order.");
+        return;
+      }
+
+      if (["completed", "declined"].includes(order?.status)) {
+        setPushError("Notifications are only available while your order is in progress.");
+        return;
+      }
+
+      const permission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushError("Allow notifications in Android settings to receive order updates.");
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: getApplicationServerKey(pushConfig.publicKey),
+        });
+      }
+
+      await saveOrderPushSubscription(orderId, subscription.toJSON());
+      localStorage.setItem(orderPushStorageKey(orderId), subscription.endpoint);
+      setPushEnabled(true);
+      setPushMessage("This device will notify you when your order status changes.");
+    } catch (error) {
+      const message = error.response?.data?.message;
+      setPushError(message || "Could not update notification settings. Please try again.");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   const config = statusConfig[order.status] || statusConfig.pending;
   const StatusIcon = config.icon;
 
@@ -206,6 +322,37 @@ const OrderStatus = () => {
 
           <h1 className="mt-4 font-display text-3xl font-bold text-brown-dark">Order status</h1>
           <p className="mt-2 text-sm text-brown-light">{config.note}</p>
+
+          {isInstalledAndroid && (
+            <section className="mt-5 rounded-2xl border border-accent/20 bg-accent/5 p-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+                  {pushEnabled ? <Bell size={18} /> : <BellOff size={18} />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-bold text-brown-dark">Order notifications</h2>
+                  <p className="mt-1 text-xs leading-5 text-brown-light">
+                    Get an alert when the cafe confirms or completes your order.
+                  </p>
+                  {pushConfigError && <p className="mt-2 text-xs text-rose-600">{pushConfigError}</p>}
+                  {pushConfig && !pushConfig.enabled && (
+                    <p className="mt-2 text-xs text-brown-light">Notifications are not configured on the cafe server yet.</p>
+                  )}
+                  {pushError && <p role="alert" className="mt-2 text-xs text-rose-600">{pushError}</p>}
+                  {pushMessage && <p role="status" className="mt-2 text-xs text-emerald-700">{pushMessage}</p>}
+                  <button
+                    type="button"
+                    onClick={handlePushNotifications}
+                    disabled={pushBusy || !pushConfig?.enabled || (!pushEnabled && ["completed", "declined"].includes(order.status))}
+                    className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-brown-dark px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-brown disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {pushEnabled ? <BellOff size={15} /> : <Bell size={15} />}
+                    {pushBusy ? "Updating..." : pushEnabled ? "Turn off notifications" : "Enable order notifications"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
 
           <div className="mt-4 flex flex-wrap gap-2">
             <button
