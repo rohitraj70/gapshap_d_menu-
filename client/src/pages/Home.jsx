@@ -171,6 +171,17 @@ const Home = () => {
           items: orderedItems,
           cafeSettings: settingsRes.data.data,
         });
+
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.ready
+            .then((serviceWorker) => {
+              serviceWorker.active?.postMessage({
+                type: "CACHE_MENU_IMAGES",
+                urls: orderedItems.map((item) => item.image?.url).filter(Boolean),
+              });
+            })
+            .catch(() => undefined);
+        }
       } catch (err) {
         console.error("Failed to load menu:", err);
       } finally {

@@ -11,6 +11,10 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+if ("storage" in navigator && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => undefined);
+}
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <App />
