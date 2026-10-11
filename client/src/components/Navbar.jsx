@@ -82,7 +82,7 @@ const Navbar = () => {
             )}
           </Link>
 
-          <Link to="/orders" aria-label="Open my orders" title="My orders" className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#2d221d] text-[#fff8f0] transition-colors hover:bg-accent hover:text-white">
+          <Link to="/order-history" aria-label="Open order history" title="Order history" className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#2d221d] text-[#fff8f0] transition-colors hover:bg-accent hover:text-white">
             <ShoppingBag size={17} />
             {totalCount > 0 && (
               <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brown px-1 text-[10px] font-bold text-white shadow-card">
@@ -91,8 +91,8 @@ const Navbar = () => {
             )}
           </Link>
 
-          <Link to="/orders" aria-label="Open my orders" title="My orders" className="hidden h-10 items-center gap-2 rounded-full bg-brown px-3 text-xs font-semibold text-cream transition-colors hover:bg-brown-dark sm:flex">
-            My Orders
+          <Link to="/order-history" aria-label="Open order history" title="Order history" className="hidden h-10 items-center gap-2 rounded-full bg-brown px-3 text-xs font-semibold text-cream transition-colors hover:bg-brown-dark sm:flex">
+            Order History
           </Link>
         </div>
       </div>
