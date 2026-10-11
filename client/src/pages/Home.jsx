@@ -7,7 +7,6 @@ import CategoryTabs from "../components/CategoryTabs";
 import FoodCard from "../components/FoodCard";
 import FloatingFavButton from "../components/FloatingFavButton";
 import EmptyState from "../components/EmptyState";
-import LoadingSplash from "../components/LoadingSplash";
 import { FoodGridSkeleton, ChipsSkeleton, LoadingMenuMessage } from "../components/Skeletons";
 import { fetchCategories, fetchMenu, fetchCafeSettings } from "../services/api";
 
@@ -103,18 +102,13 @@ const writeHomeCache = (payload) => {
 const Home = () => {
   const savedState = readHomeState();
   const cachedHome = readHomeCache();
-  const hasFreshHomeCache =
-    Array.isArray(cachedHome.items) &&
-    cachedHome.items.length > 0 &&
-    typeof cachedHome.cachedAt === "number" &&
-    Date.now() - cachedHome.cachedAt < HOME_CACHE_TTL_MS;
+  const hasCachedMenu = Array.isArray(cachedHome.items) && cachedHome.items.length > 0;
 
   const [categories, setCategories] = useState(cachedHome.categories || []);
   const [items, setItems] = useState(cachedHome.items || []);
-  const [loading, setLoading] = useState(!hasFreshHomeCache);
-  const [showSplash, setShowSplash] = useState(!hasFreshHomeCache);
-  const [menuReady, setMenuReady] = useState(hasFreshHomeCache);
-  const [categoriesLoading, setCategoriesLoading] = useState(!cachedHome.categories || !hasFreshHomeCache);
+  const [loading, setLoading] = useState(!hasCachedMenu);
+  const [menuReady, setMenuReady] = useState(hasCachedMenu);
+  const [categoriesLoading, setCategoriesLoading] = useState(!Array.isArray(cachedHome.categories));
   const [search, setSearch] = useState(savedState.search || "");
   const [activeCategory, setActiveCategory] = useState(savedState.activeCategory || null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
@@ -139,35 +133,6 @@ const Home = () => {
   }, [search, activeCategory]);
 
   useEffect(() => {
-    if (loading) {
-      setShowSplash(true);
-      setMenuReady(false);
-      return undefined;
-    }
-
-    if (items.length === 0) {
-      setShowSplash(false);
-      setMenuReady(false);
-      return undefined;
-    }
-
-    const splashTimer = setTimeout(() => {
-      requestAnimationFrame(() => {
-        setShowSplash(false);
-      });
-    }, 5000);
-
-    const readyTimer = setTimeout(() => {
-      setMenuReady(true);
-    }, 5200);
-
-    return () => {
-      clearTimeout(splashTimer);
-      clearTimeout(readyTimer);
-    };
-  }, [loading, items.length]);
-
-  useEffect(() => {
     const load = async () => {
       const cached = readHomeCache();
       const hasValidCache =
@@ -182,13 +147,12 @@ const Home = () => {
         setCafeSettings(cached.cafeSettings || { acceptingOrders: true, customerCareNumber: "" });
         setLoading(false);
         setCategoriesLoading(false);
-        setShowSplash(false);
         setMenuReady(true);
         return;
       }
 
-      setLoading(true);
-      setCategoriesLoading(true);
+      setLoading(!Array.isArray(cached.items) || cached.items.length === 0);
+      setCategoriesLoading(!Array.isArray(cached.categories));
       try {
         const [catRes, menuRes, settingsRes] = await Promise.all([
           fetchCategories(),
@@ -200,6 +164,7 @@ const Home = () => {
         setCategories(catRes.data.data);
         setItems(orderedItems);
         setCafeSettings(settingsRes.data.data);
+        setMenuReady(true);
         writeHomeCache({
           categories: catRes.data.data,
           items: orderedItems,
@@ -266,7 +231,6 @@ const Home = () => {
 
   return (
     <>
-      <LoadingSplash visible={showSplash} />
       <div className="min-h-screen bg-cream pb-28">
       <Navbar />
 
