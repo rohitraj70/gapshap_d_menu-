@@ -110,6 +110,7 @@ const Home = () => {
   const [menuReady, setMenuReady] = useState(hasCachedMenu);
   const [categoriesLoading, setCategoriesLoading] = useState(!Array.isArray(cachedHome.categories));
   const [search, setSearch] = useState(savedState.search || "");
+  const [selectedSearchItemId, setSelectedSearchItemId] = useState(null);
   const [activeCategory, setActiveCategory] = useState(savedState.activeCategory || null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
   const [cafeSettings, setCafeSettings] = useState(cachedHome.cafeSettings || { acceptingOrders: true, customerCareNumber: "" });
@@ -195,11 +196,17 @@ const Home = () => {
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
+      if (selectedSearchItemId) return item._id === selectedSearchItemId;
       const matchesCategory = activeCategory ? item.category?._id === activeCategory : true;
       const matchesSearch = matchesItemSearch(item, search);
       return matchesCategory && matchesSearch;
     });
-  }, [items, activeCategory, search]);
+  }, [items, activeCategory, search, selectedSearchItemId]);
+
+  const searchSuggestions = useMemo(
+    () => (selectedSearchItemId ? [] : filteredItems.slice(0, 6)),
+    [filteredItems, selectedSearchItemId]
+  );
 
   const visibleItems = useMemo(
     () => filteredItems.slice(0, visibleCount),
@@ -235,7 +242,18 @@ const Home = () => {
       <Navbar />
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8 space-y-7">
-        <SearchBar value={search} onChange={setSearch} />
+        <SearchBar
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setSelectedSearchItemId(null);
+          }}
+          suggestions={searchSuggestions}
+          onSelectSuggestion={(item) => {
+            setSearch(item.name);
+            setSelectedSearchItemId(item._id);
+          }}
+        />
 
         <section className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-[0_14px_26px_-20px_rgba(0,0,0,0.6)] sm:flex-row sm:items-center sm:justify-between ${cafeSettings.acceptingOrders ? "border-emerald-200 bg-emerald-50 dark:border-[#2d5c52] dark:bg-[#172d29]" : "border-amber-200 bg-amber-50 dark:border-[#6a4d2d] dark:bg-[#2f241b]"}`}>
           <div className="flex items-start gap-3">
