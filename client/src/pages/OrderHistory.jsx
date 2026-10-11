@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { io } from "socket.io-client";
 import { ArrowLeft, CheckCircle2, Clock3, PhoneCall, XCircle, PackageCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../services/api";
 
 const statusMap = {
   pending: { label: "Pending", icon: Clock3, className: "bg-amber-100 text-amber-700" },
@@ -37,21 +39,65 @@ const OrderHistory = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadOrders = () => {
+    let isMounted = true;
+    const joinedOrderIds = new Set();
+    const socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), {
+      withCredentials: true,
+    });
+
+    const readStoredOrders = () => {
       try {
-        const raw = localStorage.getItem("gapshap_customer_orders");
-        const list = raw ? mergeCustomerOrders(JSON.parse(raw)) : [];
-        localStorage.setItem("gapshap_customer_orders", JSON.stringify(list));
-        setOrders(list);
-      } catch (error) {
-        console.error(error);
-        setOrders([]);
-      } finally {
-        setLoading(false);
+        return JSON.parse(localStorage.getItem("gapshap_customer_orders") || "[]");
+      } catch {
+        return [];
       }
     };
 
+    const joinOrderRooms = (orderList) => {
+      if (!socket.connected) return;
+      orderList.forEach((order) => {
+        if (!order?._id || joinedOrderIds.has(order._id)) return;
+        joinedOrderIds.add(order._id);
+        socket.emit("order:join", { orderId: order._id });
+      });
+    };
+
+    const loadOrders = () => {
+      try {
+        const list = mergeCustomerOrders(readStoredOrders());
+        localStorage.setItem("gapshap_customer_orders", JSON.stringify(list));
+        if (isMounted) setOrders(list);
+        joinOrderRooms(list);
+      } catch (error) {
+        console.error(error);
+        if (isMounted) setOrders([]);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    socket.on("connect", () => joinOrderRooms(readStoredOrders()));
+    socket.on("order:status-updated", (payload) => {
+      const incomingOrder = payload?.order;
+      if (!incomingOrder?._id) return;
+
+      const nextOrders = mergeCustomerOrders([incomingOrder]);
+      localStorage.setItem("gapshap_customer_orders", JSON.stringify(nextOrders));
+      if (isMounted) setOrders(nextOrders);
+    });
+
+    const handleStorage = (event) => {
+      if (event.key === "gapshap_customer_orders") loadOrders();
+    };
+
     loadOrders();
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      isMounted = false;
+      socket.disconnect();
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const saveOrders = (nextList) => {
@@ -185,14 +231,6 @@ const OrderHistory = () => {
                     </button>
                   )}
 
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      onClick={() => navigate(`/order-status?id=${order._id}`)}
-                      className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1.5 text-xs font-semibold text-accent hover:bg-accent/15"
-                    >
-                      View status
-                    </button>
-                  </div>
                 </div>
               );
             })}
