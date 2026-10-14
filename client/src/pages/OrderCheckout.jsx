@@ -40,9 +40,26 @@ const OrderCheckout = () => {
   const [cafeSettings, setCafeSettings] = useState({ acceptingOrders: true, customerCareNumber: "" });
 
   useEffect(() => {
-    fetchCafeSettings()
-      .then((response) => setCafeSettings(response.data.data))
-      .catch(() => undefined);
+    let active = true;
+    const refreshCafeSettings = () => {
+      if (document.visibilityState === "hidden") return;
+      fetchCafeSettings()
+        .then((response) => {
+          if (active) setCafeSettings(response.data.data);
+        })
+        .catch(() => undefined);
+    };
+
+    refreshCafeSettings();
+    const interval = setInterval(refreshCafeSettings, 15000);
+    window.addEventListener("focus", refreshCafeSettings);
+    document.addEventListener("visibilitychange", refreshCafeSettings);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("focus", refreshCafeSettings);
+      document.removeEventListener("visibilitychange", refreshCafeSettings);
+    };
   }, []);
 
   const cartItems = useMemo(
@@ -59,7 +76,16 @@ const OrderCheckout = () => {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (!cafeSettings.acceptingOrders) {
+    let currentCafeSettings = cafeSettings;
+    try {
+      const response = await fetchCafeSettings();
+      currentCafeSettings = response.data.data;
+      setCafeSettings(currentCafeSettings);
+    } catch {
+      // Keep the last known setting if a live refresh is unavailable.
+    }
+
+    if (!currentCafeSettings.acceptingOrders) {
       setMessage("The cafe is not accepting orders right now. Please try again later.");
       return;
     }

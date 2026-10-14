@@ -138,6 +138,30 @@ const Home = () => {
   }, [deviceId]);
 
   useEffect(() => {
+    let active = true;
+    const refreshCafeSettings = () => {
+      if (document.visibilityState === "hidden") return;
+      fetchCafeSettings()
+        .then((response) => {
+          if (active) setCafeSettings(response.data.data);
+        })
+        .catch(() => undefined);
+    };
+
+    refreshCafeSettings();
+    const interval = setInterval(refreshCafeSettings, 15000);
+    window.addEventListener("focus", refreshCafeSettings);
+    document.addEventListener("visibilitychange", refreshCafeSettings);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("focus", refreshCafeSettings);
+      document.removeEventListener("visibilitychange", refreshCafeSettings);
+    };
+  }, []);
+
+  useEffect(() => {
     localStorage.setItem(
       HOME_STATE_KEY,
       JSON.stringify({ search, activeCategory, scrollY: window.scrollY })
@@ -166,7 +190,6 @@ const Home = () => {
       if (hasValidCache) {
         setCategories(cached.categories || []);
         setItems(cached.items || []);
-        setCafeSettings(cached.cafeSettings || { acceptingOrders: true, customerCareNumber: "" });
         setLoading(false);
         setCategoriesLoading(false);
         setMenuReady(true);
@@ -176,21 +199,18 @@ const Home = () => {
       setLoading(!Array.isArray(cached.items) || cached.items.length === 0);
       setCategoriesLoading(!Array.isArray(cached.categories));
       try {
-        const [catRes, menuRes, settingsRes] = await Promise.all([
+        const [catRes, menuRes] = await Promise.all([
           fetchCategories(),
           fetchMenu(),
-          fetchCafeSettings(),
         ]);
 
         const orderedItems = getStableMenuOrder(menuRes.data.data);
         setCategories(catRes.data.data);
         setItems(orderedItems);
-        setCafeSettings(settingsRes.data.data);
         setMenuReady(true);
         writeHomeCache({
           categories: catRes.data.data,
           items: orderedItems,
-          cafeSettings: settingsRes.data.data,
         });
 
         if ("serviceWorker" in navigator) {
