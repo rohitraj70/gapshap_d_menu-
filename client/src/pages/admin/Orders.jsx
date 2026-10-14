@@ -258,6 +258,10 @@ const Orders = () => {
   }, [toast]);
 
   const pendingCount = useMemo(() => orders.filter((order) => order.status === "pending").length, [orders]);
+  const visibleOrders = useMemo(() => {
+    const blockedDeviceIds = new Set(customerBlocks.map((block) => block.deviceId));
+    return orders.filter((order) => !blockedDeviceIds.has(order.deviceId));
+  }, [orders, customerBlocks]);
 
   const handleStatusChange = async (orderId, nextStatus, reason = "") => {
     try {
@@ -336,13 +340,13 @@ const Orders = () => {
               <div key={i} className="h-56 rounded-2xl skeleton animate-shimmer" />
             ))}
           </div>
-        ) : orders.length === 0 ? (
+        ) : visibleOrders.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-brown/20 bg-white/60 p-10 text-center text-brown-light">
             No orders yet.
           </div>
         ) : (
           <div className="space-y-4">
-            {orders.map((order) => (
+            {visibleOrders.map((order) => (
               <OrderCard
                 key={order._id}
                 order={order}
