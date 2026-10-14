@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { Ban, Check, X, Clock3, Phone, MapPin, User, UtensilsCrossed, Store, TableProperties, BellRing } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
-import { API_BASE_URL, blockCustomer, getCustomerBlocks, getOrders, unblockCustomer, updateOrderStatus } from "../../services/api";
+import { API_BASE_URL, blockCustomer, getCustomerBlocks, getOrders, updateOrderStatus } from "../../services/api";
 
 const statusStyles = {
   pending: "bg-amber-100 text-amber-700",
@@ -84,7 +84,7 @@ const OrderCard = ({ order, onStatusChange, onDeclineRequest, customerBlock, onB
       {order.deviceId && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brown/10 pt-3">
           {customerBlock ? (
-            <p className="text-sm text-rose-700">This device is listed in Blocked customers below.</p>
+            <p className="text-sm text-rose-700">This device is blocked. Manage it from Blocked Devices.</p>
           ) : (
             <button onClick={() => onBlockRequest({ deviceId: order.deviceId, name: order.customerName })} className="inline-flex items-center gap-2 rounded-full border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
               <Ban size={15} /> Block device for 7 days
@@ -257,7 +257,7 @@ const Orders = () => {
     return () => clearTimeout(timeout);
   }, [toast]);
 
-  const pendingCount = useMemo(() => orders.filter((order) => order.status === "pending" && !order.blockedDevice).length, [orders]);
+  const pendingCount = useMemo(() => orders.filter((order) => order.status === "pending").length, [orders]);
 
   const handleStatusChange = async (orderId, nextStatus, reason = "") => {
     try {
@@ -298,15 +298,6 @@ const Orders = () => {
     }
   };
 
-  const handleUnblock = async (deviceId) => {
-    try {
-      await unblockCustomer(deviceId);
-      setCustomerBlocks((prev) => prev.filter((entry) => entry.deviceId !== deviceId));
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-cream">
       <AdminSidebar />
@@ -338,30 +329,6 @@ const Orders = () => {
             {newOrderCount > 0 ? `${newOrderCount} new` : `${pendingCount} pending`}
           </button>
         </div>
-
-        {customerBlocks.length > 0 && (
-          <section className="mb-6 border-b border-brown/10 pb-5">
-            <h2 className="mb-3 text-sm font-bold text-brown-dark">Blocked customers</h2>
-            <div className="divide-y divide-brown/10">
-              {customerBlocks.map((block) => {
-                const matchingOrder = orders.find((order) => order.deviceId === block.deviceId);
-                return (
-                  <div key={block.deviceId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-brown-dark">{matchingOrder?.customerName || `Device ${block.deviceId.slice(0, 8)}`}</p>
-                      <p className="break-all font-mono text-xs text-brown-light">Device ID: {block.deviceId}</p>
-                      <p className="text-sm text-brown-light">{block.reason}</p>
-                      <p className="mt-1 text-xs text-brown-light">Expires {new Date(block.blockedUntil).toLocaleString()}</p>
-                    </div>
-                    <button onClick={() => handleUnblock(block.deviceId)} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-brown/15 px-3 py-2 text-sm font-semibold text-brown-dark">
-                      <Ban size={15} /> Unblock
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
 
         {loading ? (
           <div className="space-y-4">

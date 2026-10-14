@@ -17,6 +17,7 @@ import Orders from "./pages/admin/Orders";
 import Feedback from "./pages/admin/Feedback";
 import Categories from "./pages/admin/Categories";
 import MenuItems from "./pages/admin/MenuItems";
+import BlockedDevices from "./pages/admin/BlockedDevices";
 
 function App() {
   return (
@@ -43,6 +44,7 @@ function App() {
               <Route path="/admin/feedback" element={<Feedback />} />
               <Route path="/admin/categories" element={<Categories />} />
               <Route path="/admin/menu" element={<MenuItems />} />
+              <Route path="/admin/blocked-devices" element={<BlockedDevices />} />
             </Route>
             </Routes>
           </BrowserRouter>

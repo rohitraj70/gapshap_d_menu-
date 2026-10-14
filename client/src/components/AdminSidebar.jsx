@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Tags, UtensilsCrossed, LogOut, Menu, X, ClipboardList, MessageSquareText } from "lucide-react";
+import { LayoutDashboard, Tags, UtensilsCrossed, LogOut, Menu, X, ClipboardList, MessageSquareText, Ban } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { getOrders } from "../services/api";
 
@@ -10,6 +10,7 @@ const links = [
   { to: "/admin/feedback", label: "Feedback", icon: MessageSquareText },
   { to: "/admin/categories", label: "Categories", icon: Tags },
   { to: "/admin/menu", label: "Menu Items", icon: UtensilsCrossed },
+  { to: "/admin/blocked-devices", label: "Blocked Devices", icon: Ban },
 ];
 
 const AdminSidebar = () => {

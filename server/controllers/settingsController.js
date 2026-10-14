@@ -92,15 +92,19 @@ export const getOutsideOrderBlock = async (deviceId) => {
 export const registerCustomerDevice = async (deviceId) => {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + DEVICE_BLOCK_DURATION_MS);
-  await CustomerDevice.findOneAndUpdate(
-    { deviceId },
-    {
-      $set: { lastSeenAt: now },
-      $max: { expiresAt },
-      $setOnInsert: { reason: "", blockedUntil: null },
-    },
-    { upsert: true, runValidators: true, setDefaultsOnInsert: true }
-  );
+  const device = await CustomerDevice.findOne({ deviceId });
+  if (!device) {
+    await CustomerDevice.create({ deviceId, lastSeenAt: now, expiresAt });
+    return;
+  }
+
+  device.lastSeenAt = now;
+  if (!device.blockedUntil || device.blockedUntil <= now) {
+    device.expiresAt = expiresAt;
+    device.blockedUntil = null;
+    device.reason = "";
+  }
+  await device.save();
 };
 
 export const ensureOrdersAreOpen = async () => {
