@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, MessageSquareText, MapPin, Phone, UserRound, T
 import { useNavigate } from "react-router-dom";
 import { useFavorites } from "../context/FavoritesContext";
 import { createOrder, fetchCafeSettings } from "../services/api";
+import { getCustomerDeviceId } from "../services/customerDevice";
 
 const ORDER_TYPES = {
   outside: "Outside the cafe",
@@ -94,6 +95,7 @@ const OrderCheckout = () => {
 
     try {
       const payload = {
+        deviceId: getCustomerDeviceId(),
         customerName,
         phone,
         address,

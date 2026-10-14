@@ -3,10 +3,11 @@ import Order from "../models/Order.js";
 import OrderAnalytics from "../models/OrderAnalytics.js";
 import { notifyTelegramNewOrder } from "../utils/telegram.js";
 import { sendOrderStatusPushNotifications } from "../utils/webPush.js";
-import { ensureOrdersAreOpen } from "./settingsController.js";
+import { ensureOrdersAreOpen, getOutsideOrderBlock, registerCustomerDevice } from "./settingsController.js";
 import { getDateKey, getNextMidnight, getStartOfCurrentDay } from "../utils/orderRetention.js";
 
 const EMOJI_PATTERN = /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u{20E3}]/u;
+const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const buildOrderAnalyticsSummary = (orders = []) => {
   const completedOrders = orders.filter((order) => order.status === "completed");
@@ -59,6 +60,7 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   const { customerName, phone, address, tableNumber, orderType, items, notes } = req.body;
+  const deviceId = typeof req.body.deviceId === "string" ? req.body.deviceId.trim() : "";
   const normalizedPhone = phone?.trim() || "";
   const normalizedNotes = notes?.trim() || "";
 
@@ -76,6 +78,12 @@ export const createOrder = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error("Order type is required");
   }
+
+  if (!DEVICE_ID_PATTERN.test(deviceId)) {
+    res.status(400);
+    throw new Error("This device could not be identified. Refresh the page and try again.");
+  }
+  await registerCustomerDevice(deviceId);
 
   if (normalizedPhone && !/^\d{1,10}$/.test(normalizedPhone)) {
     res.status(400);
@@ -99,6 +107,8 @@ export const createOrder = asyncHandler(async (req, res) => {
       throw new Error("Table number is required for in-cafe orders");
     }
   }
+
+  const customerBlock = await getOutsideOrderBlock(deviceId);
 
   const noteWordCount = normalizedNotes ? normalizedNotes.split(/\s+/).length : 0;
   if (noteWordCount > 0 && noteWordCount < 3) {
@@ -129,6 +139,8 @@ export const createOrder = asyncHandler(async (req, res) => {
 
   const order = await Order.create({
     customerName: customerName.trim(),
+    deviceId,
+    isBlockedAttempt: Boolean(customerBlock),
     phone: normalizedPhone,
     address: address?.trim() || "",
     tableNumber: tableNumber?.trim() || "",
@@ -143,19 +155,23 @@ export const createOrder = asyncHandler(async (req, res) => {
       order: {
         ...order.toObject(),
         status: order.status || "pending",
+        blockedDevice: Boolean(customerBlock),
       },
     });
   }
 
-  notifyTelegramNewOrder(order);
+  if (!customerBlock) notifyTelegramNewOrder(order);
   await syncOrderAnalytics(order.createdAt);
 
   res.status(201).json({ success: true, data: order });
 });
 
 export const getOrders = asyncHandler(async (req, res) => {
-  const orders = await Order.find({ createdAt: { $gte: getStartOfCurrentDay() } }).sort({ createdAt: -1 });
-  res.json({ success: true, count: orders.length, data: orders });
+  const orders = await Order.find({ createdAt: { $gte: getStartOfCurrentDay() } })
+    .select("+isBlockedAttempt")
+    .sort({ createdAt: -1 });
+  const data = orders.map((order) => ({ ...order.toObject(), blockedDevice: Boolean(order.isBlockedAttempt) }));
+  res.json({ success: true, count: data.length, data });
 });
 
 export const getOrderAnalytics = asyncHandler(async (req, res) => {

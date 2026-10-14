@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { Check, X, Clock3, Phone, MapPin, User, UtensilsCrossed, Store, TableProperties, BellRing } from "lucide-react";
+import { Ban, Check, X, Clock3, Phone, MapPin, User, UtensilsCrossed, Store, TableProperties, BellRing } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
-import { API_BASE_URL, getOrders, updateOrderStatus } from "../../services/api";
+import { API_BASE_URL, blockCustomer, getCustomerBlocks, getOrders, unblockCustomer, updateOrderStatus } from "../../services/api";
 
 const statusStyles = {
   pending: "bg-amber-100 text-amber-700",
@@ -11,7 +11,7 @@ const statusStyles = {
   declined: "bg-rose-100 text-rose-700",
 };
 
-const OrderCard = ({ order, onStatusChange, onDeclineRequest }) => {
+const OrderCard = ({ order, onStatusChange, onDeclineRequest, customerBlock, onBlockRequest, onUnblock }) => {
   const statusLabel = order.status ? order.status.charAt(0).toUpperCase() + order.status.slice(1) : "Pending";
 
   return (
@@ -68,6 +68,12 @@ const OrderCard = ({ order, onStatusChange, onDeclineRequest }) => {
       </div>
 
       {order.notes && <p className="mt-4 text-sm text-brown-light">Note: {order.notes}</p>}
+      {order.blockedDevice && (
+        <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <p className="font-semibold">Blocked-device submission</p>
+          <p className="mt-1">Keep this order pending; it is not a valid order to prepare.</p>
+        </div>
+      )}
       {order.status === "declined" && order.declineReason && (
         <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           <p className="font-semibold uppercase tracking-[0.14em] text-rose-700">Decline reason</p>
@@ -75,7 +81,24 @@ const OrderCard = ({ order, onStatusChange, onDeclineRequest }) => {
         </div>
       )}
 
-      {(order.status === "pending" || order.status === "confirmed") && (
+      {order.deviceId && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brown/10 pt-3">
+          {customerBlock ? (
+            <>
+              <p className="text-sm text-rose-700">Blocked through {new Date(customerBlock.blockedUntil).toLocaleString()}: {customerBlock.reason}</p>
+              <button onClick={() => onUnblock(order.deviceId)} className="inline-flex items-center gap-2 rounded-full border border-brown/15 px-3 py-2 text-sm font-semibold text-brown-dark">
+                <Ban size={15} /> Unblock customer
+              </button>
+            </>
+          ) : (
+            <button onClick={() => onBlockRequest({ deviceId: order.deviceId, name: order.customerName })} className="inline-flex items-center gap-2 rounded-full border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
+              <Ban size={15} /> Block device for 7 days
+            </button>
+          )}
+        </div>
+      )}
+
+      {!order.blockedDevice && (order.status === "pending" || order.status === "confirmed") && (
         <div className="mt-4 flex flex-wrap gap-2">
           {order.status === "pending" && (
             <button
@@ -112,6 +135,11 @@ const Orders = () => {
   const [newOrderCount, setNewOrderCount] = useState(0);
   const [declineTarget, setDeclineTarget] = useState(null);
   const [declineReason, setDeclineReason] = useState("");
+  const [customerBlocks, setCustomerBlocks] = useState([]);
+  const [blockTarget, setBlockTarget] = useState(null);
+  const [blockReason, setBlockReason] = useState("");
+  const [blockError, setBlockError] = useState("");
+  const [blockSubmitting, setBlockSubmitting] = useState(false);
   const audioContextRef = useRef(null);
   const knownOrderIdsRef = useRef(new Set());
 
@@ -140,6 +168,7 @@ const Orders = () => {
   };
 
   const announceNewOrder = (incomingOrder) => {
+    if (incomingOrder.blockedDevice) return;
     setNewOrderCount((prev) => prev + 1);
     playAlertTone();
 
@@ -176,6 +205,9 @@ const Orders = () => {
 
   useEffect(() => {
     loadOrders();
+    getCustomerBlocks()
+      .then((response) => setCustomerBlocks(response.data.data || []))
+      .catch((error) => console.error(error));
   }, []);
 
   useEffect(() => {
@@ -230,7 +262,7 @@ const Orders = () => {
     return () => clearTimeout(timeout);
   }, [toast]);
 
-  const pendingCount = useMemo(() => orders.filter((order) => order.status === "pending").length, [orders]);
+  const pendingCount = useMemo(() => orders.filter((order) => order.status === "pending" && !order.blockedDevice).length, [orders]);
 
   const handleStatusChange = async (orderId, nextStatus, reason = "") => {
     try {
@@ -247,6 +279,37 @@ const Orders = () => {
     await handleStatusChange(declineTarget, "declined", declineReason);
     setDeclineTarget(null);
     setDeclineReason("");
+  };
+
+  const confirmBlock = async () => {
+    if (!blockTarget || !blockReason.trim()) {
+      setBlockError("Enter a reason for blocking this device.");
+      return;
+    }
+    setBlockSubmitting(true);
+    setBlockError("");
+    try {
+      const response = await blockCustomer(blockTarget.deviceId, blockReason.trim());
+      setCustomerBlocks((prev) => [
+        ...prev.filter((entry) => entry.deviceId !== blockTarget.deviceId),
+        response.data.data,
+      ]);
+      setBlockTarget(null);
+      setBlockReason("");
+    } catch (error) {
+      setBlockError(error?.response?.data?.message || "Unable to block this customer.");
+    } finally {
+      setBlockSubmitting(false);
+    }
+  };
+
+  const handleUnblock = async (deviceId) => {
+    try {
+      await unblockCustomer(deviceId);
+      setCustomerBlocks((prev) => prev.filter((entry) => entry.deviceId !== deviceId));
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   return (
@@ -281,6 +344,29 @@ const Orders = () => {
           </button>
         </div>
 
+        {customerBlocks.length > 0 && (
+          <section className="mb-6 border-b border-brown/10 pb-5">
+            <h2 className="mb-3 text-sm font-bold text-brown-dark">Blocked devices</h2>
+            <div className="divide-y divide-brown/10">
+              {customerBlocks.map((block) => {
+                const matchingOrder = orders.find((order) => order.deviceId === block.deviceId);
+                return (
+                  <div key={block.deviceId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-brown-dark">{matchingOrder?.customerName || `Device ${block.deviceId.slice(0, 8)}`}</p>
+                      <p className="text-sm text-brown-light">{block.reason}</p>
+                      <p className="mt-1 text-xs text-brown-light">Expires {new Date(block.blockedUntil).toLocaleString()}</p>
+                    </div>
+                    <button onClick={() => handleUnblock(block.deviceId)} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-brown/15 px-3 py-2 text-sm font-semibold text-brown-dark">
+                      <Ban size={15} /> Unblock
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {loading ? (
           <div className="space-y-4">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -294,7 +380,18 @@ const Orders = () => {
         ) : (
           <div className="space-y-4">
             {orders.map((order) => (
-              <OrderCard key={order._id} order={order} onStatusChange={handleStatusChange} onDeclineRequest={setDeclineTarget} />
+              <OrderCard
+                key={order._id}
+                order={order}
+                onStatusChange={handleStatusChange}
+                onDeclineRequest={setDeclineTarget}
+                customerBlock={customerBlocks.find((entry) => entry.deviceId === order.deviceId)}
+                onBlockRequest={(target) => {
+                  setBlockTarget(target);
+                  setBlockError("");
+                }}
+                onUnblock={handleUnblock}
+              />
             ))}
           </div>
         )}
@@ -329,6 +426,28 @@ const Orders = () => {
                 >
                   Decline order
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {blockTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-brown-dark/50 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+              <h3 className="font-display text-xl font-bold text-brown-dark">Block device orders</h3>
+              <p className="mt-2 text-sm text-brown-light">{blockTarget.name}. Orders from this device will be blocked for 7 days.</p>
+              <textarea
+                value={blockReason}
+                onChange={(event) => setBlockReason(event.target.value)}
+                rows={4}
+                maxLength={500}
+                placeholder="Reason shown to the customer..."
+                className="mt-4 w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 text-sm text-brown-dark placeholder:text-brown-light focus:border-accent focus:outline-none"
+              />
+              {blockError && <p className="mt-2 text-sm text-rose-700">{blockError}</p>}
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" disabled={blockSubmitting} onClick={() => setBlockTarget(null)} className="rounded-full border border-brown/10 bg-white px-3 py-2 text-sm font-semibold text-brown-dark disabled:opacity-60">Cancel</button>
+                <button type="button" disabled={blockSubmitting} onClick={confirmBlock} className="rounded-full bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">{blockSubmitting ? "Blocking..." : "Block customer"}</button>
               </div>
             </div>
           </div>

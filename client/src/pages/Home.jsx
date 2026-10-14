@@ -8,7 +8,8 @@ import FoodCard from "../components/FoodCard";
 import FloatingFavButton from "../components/FloatingFavButton";
 import EmptyState from "../components/EmptyState";
 import { FoodGridSkeleton, ChipsSkeleton, LoadingMenuMessage } from "../components/Skeletons";
-import { fetchCategories, fetchMenu, fetchCafeSettings } from "../services/api";
+import { fetchCategories, fetchMenu, fetchCafeSettings, getCustomerDeviceBlockStatus } from "../services/api";
+import { getCustomerDeviceId } from "../services/customerDevice";
 
 const shuffleItems = (items) => {
   const shuffled = [...items];
@@ -100,6 +101,7 @@ const writeHomeCache = (payload) => {
 };
 
 const Home = () => {
+  const [deviceId] = useState(getCustomerDeviceId);
   const savedState = readHomeState();
   const cachedHome = readHomeCache();
   const hasCachedMenu = Array.isArray(cachedHome.items) && cachedHome.items.length > 0;
@@ -114,7 +116,26 @@ const Home = () => {
   const [activeCategory, setActiveCategory] = useState(savedState.activeCategory || null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ITEMS);
   const [cafeSettings, setCafeSettings] = useState(cachedHome.cafeSettings || { acceptingOrders: true, customerCareNumber: "" });
+  const [deviceBlocked, setDeviceBlocked] = useState(false);
   const loadMoreRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    const checkDeviceBlock = () => {
+      getCustomerDeviceBlockStatus(deviceId)
+        .then((response) => {
+          if (active) setDeviceBlocked(Boolean(response.data.data.blocked));
+        })
+        .catch(() => undefined);
+    };
+
+    checkDeviceBlock();
+    window.addEventListener("focus", checkDeviceBlock);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", checkDeviceBlock);
+    };
+  }, [deviceId]);
 
   useEffect(() => {
     localStorage.setItem(
@@ -333,6 +354,10 @@ const Home = () => {
             </>
           )}
         </section>
+
+        <p className="border-t border-brown/10 pt-4 text-xs text-brown-light">
+          Your device ID: <code className="break-all font-mono text-brown-dark">{deviceId}{deviceBlocked ? "B" : ""}</code>
+        </p>
       </main>
 
       <FloatingFavButton />

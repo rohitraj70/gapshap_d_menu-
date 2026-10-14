@@ -26,6 +26,8 @@ const pushSubscriptionSchema = new mongoose.Schema(
 const orderSchema = new mongoose.Schema(
   {
     customerName: { type: String, required: true, trim: true },
+    deviceId: { type: String, required: true },
+    isBlockedAttempt: { type: Boolean, default: false, select: false },
     phone: { type: String, default: "" },
     address: { type: String, default: "" },
     tableNumber: { type: String, default: "" },
@@ -51,12 +53,14 @@ const orderSchema = new mongoose.Schema(
     toJSON: {
       transform: (_document, result) => {
         delete result.pushSubscriptions;
+        delete result.isBlockedAttempt;
         return result;
       },
     },
     toObject: {
       transform: (_document, result) => {
         delete result.pushSubscriptions;
+        delete result.isBlockedAttempt;
         return result;
       },
     },

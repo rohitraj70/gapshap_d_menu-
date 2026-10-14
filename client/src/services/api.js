@@ -51,6 +51,10 @@ export const getFeedback = () => api.get("/feedback");
 // Cafe settings
 export const fetchCafeSettings = () => api.get("/settings");
 export const updateCafeSettings = (payload) => api.put("/settings", payload);
+export const getCustomerBlocks = () => api.get("/settings/customer-blocks");
+export const getCustomerDeviceBlockStatus = (deviceId) => api.get(`/settings/device-block-status/${deviceId}`);
+export const blockCustomer = (deviceId, reason) => api.put(`/settings/customer-blocks/${deviceId}`, { reason });
+export const unblockCustomer = (deviceId) => api.delete(`/settings/customer-blocks/${deviceId}`);
 
 // Auth
 export const loginAdmin = (payload) => api.post("/auth/login", payload);
