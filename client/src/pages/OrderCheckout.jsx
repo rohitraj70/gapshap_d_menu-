@@ -9,6 +9,8 @@ const ORDER_TYPES = {
   in_cafe: "I am in the cafe",
 };
 
+const withoutEmojis = (value) => value.replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u{20E3}]/gu, "");
+
 const mergeCustomerOrders = (incoming = []) => {
   const stored = JSON.parse(localStorage.getItem("gapshap_customer_orders") || "[]");
   const merged = new Map();
@@ -66,13 +68,24 @@ const OrderCheckout = () => {
       return;
     }
 
-    if (orderType === "outside" && (!phone.trim() || !address.trim())) {
-      setMessage("Please add your phone number and address for delivery orders.");
+    if (orderType === "outside" && !address.trim()) {
+      setMessage("Please add your delivery address.");
+      return;
+    }
+
+    if (orderType === "outside" && !/^\d{10}$/.test(phone)) {
+      setMessage("Please enter a 10-digit phone number for delivery orders.");
       return;
     }
 
     if (orderType === "in_cafe" && !tableNumber.trim()) {
       setMessage("Please enter the table number shown on your table QR code.");
+      return;
+    }
+
+    const noteWordCount = notes.trim() ? notes.trim().split(/\s+/).length : 0;
+    if (noteWordCount > 0 && noteWordCount < 3) {
+      setMessage("Please write at least 3 words in your order note.");
       return;
     }
 
@@ -157,18 +170,18 @@ const OrderCheckout = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="space-y-2 text-sm text-brown-dark">
                 <span className="inline-flex items-center gap-2 font-medium"><UserRound size={15} /> Name</span>
-                <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="Your name" />
+                <input value={customerName} onChange={(e) => setCustomerName(withoutEmojis(e.target.value))} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="Your name" />
               </label>
 
               {orderType === "outside" ? (
                 <label className="space-y-2 text-sm text-brown-dark">
                   <span className="inline-flex items-center gap-2 font-medium"><Phone size={15} /> Phone number</span>
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="e.g. 9876543210" />
+                  <input type="tel" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="10-digit number" />
                 </label>
               ) : (
                 <label className="space-y-2 text-sm text-brown-dark">
                   <span className="inline-flex items-center gap-2 font-medium"><TableProperties size={15} /> Table number</span>
-                  <input value={tableNumber} onChange={(e) => setTableNumber(e.target.value)} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="e.g. T-07" />
+                  <input value={tableNumber} onChange={(e) => setTableNumber(withoutEmojis(e.target.value))} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="e.g. T-07" />
                 </label>
               )}
             </div>
@@ -176,7 +189,7 @@ const OrderCheckout = () => {
             {orderType === "outside" && (
               <label className="block space-y-2 text-sm text-brown-dark">
                 <span className="inline-flex items-center gap-2 font-medium"><MapPin size={15} /> Delivery address</span>
-                <textarea value={address} onChange={(e) => setAddress(e.target.value)} rows={3} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="Street, area, landmark, city" />
+                <textarea value={address} onChange={(e) => setAddress(withoutEmojis(e.target.value))} rows={3} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="Street, area, landmark, city" />
               </label>
             )}
 
@@ -188,7 +201,7 @@ const OrderCheckout = () => {
 
             <label className="block space-y-2 text-sm text-brown-dark">
               <span className="inline-flex items-center gap-2 font-medium"><MessageSquareText size={15} /> Order note (optional)</span>
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="Any special request?" />
+              <textarea value={notes} onChange={(e) => setNotes(withoutEmojis(e.target.value))} rows={3} className="w-full rounded-xl border border-brown/10 bg-cream px-3 py-2.5 outline-none ring-0 focus:border-accent" placeholder="Any special request?" />
             </label>
 
             <div className="rounded-2xl bg-cream-dark p-4">

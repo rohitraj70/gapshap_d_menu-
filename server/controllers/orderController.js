@@ -6,6 +6,8 @@ import { sendOrderStatusPushNotifications } from "../utils/webPush.js";
 import { ensureOrdersAreOpen } from "./settingsController.js";
 import { getDateKey, getNextMidnight, getStartOfCurrentDay } from "../utils/orderRetention.js";
 
+const EMOJI_PATTERN = /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u{20E3}]/u;
+
 const buildOrderAnalyticsSummary = (orders = []) => {
   const completedOrders = orders.filter((order) => order.status === "completed");
   const totalRevenue = completedOrders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
@@ -57,6 +59,13 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   const { customerName, phone, address, tableNumber, orderType, items, notes } = req.body;
+  const normalizedPhone = phone?.trim() || "";
+  const normalizedNotes = notes?.trim() || "";
+
+  if ([customerName, phone, address, tableNumber, notes].some((value) => typeof value === "string" && EMOJI_PATTERN.test(value))) {
+    res.status(400);
+    throw new Error("Emojis are not allowed in order details");
+  }
 
   if (!customerName || !customerName.trim()) {
     res.status(400);
@@ -68,10 +77,15 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw new Error("Order type is required");
   }
 
+  if (normalizedPhone && !/^\d{1,10}$/.test(normalizedPhone)) {
+    res.status(400);
+    throw new Error("Phone number must contain no more than 10 digits");
+  }
+
   if (orderType === "outside") {
-    if (!phone || !phone.trim()) {
+    if (!/^\d{10}$/.test(normalizedPhone)) {
       res.status(400);
-      throw new Error("Phone number is required for outside delivery");
+      throw new Error("A valid 10-digit phone number is required for outside delivery");
     }
     if (!address || !address.trim()) {
       res.status(400);
@@ -84,6 +98,12 @@ export const createOrder = asyncHandler(async (req, res) => {
       res.status(400);
       throw new Error("Table number is required for in-cafe orders");
     }
+  }
+
+  const noteWordCount = normalizedNotes ? normalizedNotes.split(/\s+/).length : 0;
+  if (noteWordCount > 0 && noteWordCount < 3) {
+    res.status(400);
+    throw new Error("Order notes must contain at least 3 words");
   }
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -109,13 +129,13 @@ export const createOrder = asyncHandler(async (req, res) => {
 
   const order = await Order.create({
     customerName: customerName.trim(),
-    phone: phone?.trim() || "",
+    phone: normalizedPhone,
     address: address?.trim() || "",
     tableNumber: tableNumber?.trim() || "",
     orderType,
     items: normalizedItems,
     totalAmount,
-    notes: notes?.trim() || "",
+    notes: normalizedNotes,
   });
 
   if (global.io) {
