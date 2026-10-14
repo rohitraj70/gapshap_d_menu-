@@ -11,7 +11,7 @@ const statusStyles = {
   declined: "bg-rose-100 text-rose-700",
 };
 
-const OrderCard = ({ order, onStatusChange, onDeclineRequest, customerBlock, onBlockRequest, onUnblock }) => {
+const OrderCard = ({ order, onStatusChange, onDeclineRequest, customerBlock, onBlockRequest }) => {
   const statusLabel = order.status ? order.status.charAt(0).toUpperCase() + order.status.slice(1) : "Pending";
 
   return (
@@ -84,12 +84,7 @@ const OrderCard = ({ order, onStatusChange, onDeclineRequest, customerBlock, onB
       {order.deviceId && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-brown/10 pt-3">
           {customerBlock ? (
-            <>
-              <p className="text-sm text-rose-700">Blocked through {new Date(customerBlock.blockedUntil).toLocaleString()}: {customerBlock.reason}</p>
-              <button onClick={() => onUnblock(order.deviceId)} className="inline-flex items-center gap-2 rounded-full border border-brown/15 px-3 py-2 text-sm font-semibold text-brown-dark">
-                <Ban size={15} /> Unblock customer
-              </button>
-            </>
+            <p className="text-sm text-rose-700">This device is listed in Blocked customers below.</p>
           ) : (
             <button onClick={() => onBlockRequest({ deviceId: order.deviceId, name: order.customerName })} className="inline-flex items-center gap-2 rounded-full border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
               <Ban size={15} /> Block device for 7 days
@@ -346,7 +341,7 @@ const Orders = () => {
 
         {customerBlocks.length > 0 && (
           <section className="mb-6 border-b border-brown/10 pb-5">
-            <h2 className="mb-3 text-sm font-bold text-brown-dark">Blocked devices</h2>
+            <h2 className="mb-3 text-sm font-bold text-brown-dark">Blocked customers</h2>
             <div className="divide-y divide-brown/10">
               {customerBlocks.map((block) => {
                 const matchingOrder = orders.find((order) => order.deviceId === block.deviceId);
@@ -354,6 +349,7 @@ const Orders = () => {
                   <div key={block.deviceId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-brown-dark">{matchingOrder?.customerName || `Device ${block.deviceId.slice(0, 8)}`}</p>
+                      <p className="break-all font-mono text-xs text-brown-light">Device ID: {block.deviceId}</p>
                       <p className="text-sm text-brown-light">{block.reason}</p>
                       <p className="mt-1 text-xs text-brown-light">Expires {new Date(block.blockedUntil).toLocaleString()}</p>
                     </div>
@@ -390,7 +386,6 @@ const Orders = () => {
                   setBlockTarget(target);
                   setBlockError("");
                 }}
-                onUnblock={handleUnblock}
               />
             ))}
           </div>
