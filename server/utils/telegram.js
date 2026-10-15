@@ -72,7 +72,10 @@ const getTelegramTargets = () => {
 export const notifyTelegramNewOrder = async (order) => {
   const targets = getTelegramTargets();
 
-  if (targets.length === 0) return false;
+  if (targets.length === 0) {
+    console.error("Telegram notification skipped: configure a matching TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID pair");
+    return false;
+  }
 
   const adminOrdersUrl = `${(process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "")}/admin/orders`;
   const itemLines = order.items
@@ -105,8 +108,13 @@ export const notifyTelegramNewOrder = async (order) => {
         body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "HTML" }),
       });
 
-      if (!response.ok) {
-        console.error("Telegram notification failed for chat:", chatId, await response.text());
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.ok) {
+        console.error(
+          "Telegram notification failed for chat:",
+          chatId,
+          result?.description || `HTTP ${response.status}`
+        );
         continue;
       }
 
