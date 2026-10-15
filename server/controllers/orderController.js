@@ -161,7 +161,11 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   if (!customerBlock) notifyTelegramNewOrder(order);
-  await syncOrderAnalytics(order.createdAt);
+  try {
+    await syncOrderAnalytics(order.createdAt);
+  } catch (error) {
+    console.error("Order analytics sync failed:", error.message);
+  }
 
   res.status(201).json({ success: true, data: order });
 });
