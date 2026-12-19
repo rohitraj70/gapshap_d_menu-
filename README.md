@@ -84,7 +84,7 @@ Visitors can save favorite dishes in their browser using `FavoritesContext`. Fav
 
 ## Deployment
 
-- **Frontend → Vercel:** import the `client/` folder as the project root, set `VITE_API_URL` to your deployed API URL. `vercel.json` handles SPA routing so deep links like `/food/:id` work on refresh.
+- **Frontend → Vercel:** import the `client/` folder as the project root and set `VITE_API_URL` to your deployed API origin (the client adds `/api` automatically; a URL ending in `/api` also works). `vercel.json` handles SPA routing so deep links like `/food/:id` work on refresh.
 - **Backend → Render:** `render.yaml` at the repo root defines a Node web service rooted at `server/`. Set `MONGO_URI`, `JWT_SECRET`, `CLOUDINARY_*`, and `CLIENT_URL` (your Vercel URL) as environment variables in the Render dashboard.
 - **Database → MongoDB Atlas:** create a free cluster, add your Render service's IP (or `0.0.0.0/0` for simplicity) to the network access list, and use the connection string as `MONGO_URI`.
 - **Images → Cloudinary:** create a free account, grab your cloud name/API key/secret from the dashboard, and set them as backend env vars — uploads go straight from the admin panel to Cloudinary via `multer-storage-cloudinary`.

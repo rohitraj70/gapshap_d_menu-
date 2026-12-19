@@ -9,6 +9,7 @@ import FoodDetails from "./pages/FoodDetails";
 import FavoritesList from "./pages/FavoritesList";
 import Login from "./pages/admin/Login";
 import MenuItems from "./pages/admin/MenuItems";
+import AdminSettings from "./pages/admin/Settings";
 
 function App() {
   return (
@@ -27,6 +28,7 @@ function App() {
             <Route path="/admin" element={<Navigate to="/admin/menu" replace />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/admin/menu" element={<MenuItems />} />
+              <Route path="/admin/settings" element={<AdminSettings />} />
             </Route>
             <Route path="/admin/*" element={<Navigate to="/admin/menu" replace />} />
 

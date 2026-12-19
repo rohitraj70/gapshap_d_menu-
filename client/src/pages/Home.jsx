@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SearchX } from "lucide-react";
 import Navbar from "../components/Navbar";
 import SearchBar from "../components/SearchBar";
@@ -84,6 +84,7 @@ const Home = () => {
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [menuReady, setMenuReady] = useState(false);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [search, setSearch] = useState(savedState.search || "");
@@ -109,27 +110,41 @@ const Home = () => {
     setVisibleCount(INITIAL_VISIBLE_ITEMS);
   }, [search, activeCategory]);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const [catRes, menuRes] = await Promise.all([
-          fetchCategories(),
-          fetchMenu(),
-        ]);
-
-        const orderedItems = getStableMenuOrder(menuRes.data.data);
-        setCategories(catRes.data.data);
-        setItems(orderedItems);
-        setMenuReady(true);
-      } catch (err) {
-        console.error("Failed to load menu:", err);
-      } finally {
-        setLoading(false);
-        setCategoriesLoading(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const [catRes, menuRes] = await Promise.all([
+        fetchCategories(),
+        fetchMenu(),
+      ]);
+      const loadedCategories = catRes.data.data;
+      const loadedItems = menuRes.data.data;
+      if (!Array.isArray(loadedCategories) || !Array.isArray(loadedItems)) {
+        throw new Error("The menu API returned an invalid response");
       }
-    };
-    load();
+
+      const orderedItems = getStableMenuOrder(loadedItems);
+      setCategories(loadedCategories);
+      setItems(orderedItems);
+      setActiveCategory((currentCategory) =>
+        currentCategory && !loadedCategories.some((category) => category._id === currentCategory)
+          ? null
+          : currentCategory
+      );
+      setMenuReady(true);
+    } catch (err) {
+      console.error("Failed to load menu:", err);
+      setLoadError("We couldn't load the menu. Please try again.");
+    } finally {
+      setLoading(false);
+      setCategoriesLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const availableItemCounts = useMemo(() => {
     const counts = { all: 0 };
@@ -145,7 +160,10 @@ const Home = () => {
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       if (selectedSearchItemId) return item._id === selectedSearchItemId;
-      const matchesCategory = activeCategory ? item.category?._id === activeCategory : true;
+      const itemCategoryId = typeof item.category === "object"
+        ? item.category?._id
+        : item.category;
+      const matchesCategory = activeCategory ? itemCategoryId === activeCategory : true;
       const matchesSearch = matchesItemSearch(item, search);
       return matchesCategory && matchesSearch;
     });
@@ -231,6 +249,21 @@ const Home = () => {
                 <FoodGridSkeleton count={6} />
               </div>
             </>
+          ) : loadError ? (
+            <EmptyState
+              icon={SearchX}
+              title="Menu unavailable"
+              description={loadError}
+              action={
+                <button
+                  type="button"
+                  onClick={load}
+                  className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
+                >
+                  Try again
+                </button>
+              }
+            />
           ) : filteredItems.length === 0 ? (
             <EmptyState
               icon={SearchX}

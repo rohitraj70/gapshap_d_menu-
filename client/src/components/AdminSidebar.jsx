@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { UtensilsCrossed, LogOut, Menu, X } from "lucide-react";
+import { UtensilsCrossed, LogOut, Menu, Settings, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const links = [
   { to: "/admin/menu", label: "Menu Items", icon: UtensilsCrossed },
+  { to: "/admin/settings", label: "Contact Details", icon: Settings },
 ];
 
 const AdminSidebar = () => {

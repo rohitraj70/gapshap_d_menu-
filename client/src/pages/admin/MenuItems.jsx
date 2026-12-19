@@ -23,6 +23,7 @@ const MenuItems = () => {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
@@ -32,12 +33,17 @@ const MenuItems = () => {
 
   const load = async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const [catRes, menuRes] = await Promise.all([fetchCategories(), fetchMenu()]);
+      if (!Array.isArray(catRes.data.data) || !Array.isArray(menuRes.data.data)) {
+        throw new Error("The menu API returned an invalid response");
+      }
       setCategories(catRes.data.data);
       setItems(menuRes.data.data);
     } catch (err) {
       console.error(err);
+      setLoadError("Couldn't load menu items. Check the API connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -180,7 +186,16 @@ const MenuItems = () => {
           </button>
         </div>
 
-        {categories.length === 0 && !loading && (
+        {loadError && !loading && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <p>{loadError}</p>
+            <button type="button" onClick={load} className="font-semibold underline">
+              Try again
+            </button>
+          </div>
+        )}
+
+        {categories.length === 0 && !loading && !loadError && (
           <p className="text-sm text-brown-light mb-4 bg-white p-3 rounded-lg border border-brown/10">
             No menu categories are available. Add a category before creating menu items.
           </p>
@@ -192,7 +207,7 @@ const MenuItems = () => {
               <div key={i} className="h-40 rounded-xl2 skeleton animate-shimmer" />
             ))}
           </div>
-        ) : items.length === 0 ? (
+        ) : loadError ? null : items.length === 0 ? (
           <p className="text-sm text-brown-light text-center py-16">No menu items yet.</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
