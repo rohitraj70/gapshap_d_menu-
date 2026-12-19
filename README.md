@@ -1,6 +1,6 @@
 # Gapshap Cafe — Digital Menu
 
-A mobile-first, view-only digital menu for Gapshap Cafe, built on the MERN stack. Visitors can browse categories, search menu items, and view sizes and prices. The owner can add or remove menu items from a JWT-protected admin panel. Ordering and offline app installation are not available.
+A mobile-first, view-only digital menu for Gapshap Cafe, built on the MERN stack. Visitors can browse categories, search menu items, and view sizes and prices. The owner can add, edit, remove, feature, and change the availability of menu items from a JWT-protected admin panel. Ordering and offline app installation are not available.
 
 ## Stack
 
@@ -76,7 +76,7 @@ Visit `http://localhost:5173` for the customer menu and `http://localhost:5173/a
 |---|---|---|
 | POST | `/api/auth/login` | Get a JWT |
 | GET | `/api/auth/me` | Current admin profile |
-| POST / DELETE | `/api/menu(/:id)` | Add or remove menu items (multipart form for image upload) |
+| POST / PUT / DELETE | `/api/menu(/:id)` | Add, edit, or remove menu items (multipart form for image upload) |
 
 ## How favorites work
 
