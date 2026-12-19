@@ -21,13 +21,16 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/food/:id" element={<FoodDetails />} />
             <Route path="/favorites" element={<FavoritesList />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
 
             {/* Admin routes */}
             <Route path="/admin/login" element={<Login />} />
+            <Route path="/admin" element={<Navigate to="/admin/menu" replace />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/admin/menu" element={<MenuItems />} />
             </Route>
+            <Route path="/admin/*" element={<Navigate to="/admin/menu" replace />} />
+
+            <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </BrowserRouter>
         </FavoritesProvider>
