@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, X, ImageOff, Heart, Eye, EyeOff, CirclePlus } from "lucide-react";
+import { Plus, Trash2, X, ImageOff, CirclePlus } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import {
   fetchCategories,
   fetchMenu,
   createMenuItem,
-  updateMenuItem,
   deleteMenuItem,
 } from "../../services/api";
 
@@ -14,8 +13,6 @@ const emptyForm = {
   category: "",
   description: "",
   variants: [{ label: "Regular", price: "", salePrice: "" }],
-  available: true,
-  featured: false,
   image: null,
 };
 
@@ -24,7 +21,6 @@ const MenuItems = () => {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [preview, setPreview] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -48,33 +44,8 @@ const MenuItems = () => {
   }, []);
 
   const openAddModal = () => {
-    setEditingId(null);
     setForm({ ...emptyForm, category: categories[0]?._id || "" });
     setPreview(null);
-    setError("");
-    setModalOpen(true);
-  };
-
-  const openEditModal = (item) => {
-    setEditingId(item._id);
-    setForm({
-      name: item.name,
-      category: item.category?._id || "",
-      description: item.description || "",
-      price: item.price,
-      salePrice: item.salePrice ?? "",
-      variants: item.variants?.length
-        ? item.variants.map((variant) => ({
-            label: variant.label,
-            price: variant.price,
-            salePrice: variant.salePrice ?? "",
-          }))
-        : [{ label: "Regular", price: item.price, salePrice: item.salePrice ?? "" }],
-      available: item.available,
-      featured: item.featured,
-      image: null,
-    });
-    setPreview(item.image?.url || null);
     setError("");
     setModalOpen(true);
   };
@@ -107,15 +78,9 @@ const MenuItems = () => {
       fd.append("price", form.variants[0].price);
       fd.append("salePrice", form.variants[0].salePrice);
       fd.append("variants", JSON.stringify(form.variants));
-      fd.append("available", form.available);
-      fd.append("featured", form.featured);
       if (form.image) fd.append("image", form.image);
 
-      if (editingId) {
-        await updateMenuItem(editingId, fd);
-      } else {
-        await createMenuItem(fd);
-      }
+      await createMenuItem(fd);
       setModalOpen(false);
       load();
     } catch (err) {
@@ -153,17 +118,6 @@ const MenuItems = () => {
     }
   };
 
-  const toggleField = async (item, field) => {
-    try {
-      const fd = new FormData();
-      fd.append(field, !item[field]);
-      await updateMenuItem(item._id, fd);
-      load();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-cream">
       <AdminSidebar />
@@ -171,7 +125,7 @@ const MenuItems = () => {
         <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
           <div>
             <h1 className="font-display text-2xl font-bold text-brown-dark mb-1">Menu Items</h1>
-            <p className="text-sm text-brown-light">Add, edit and manage what customers see.</p>
+            <p className="text-sm text-brown-light">Add or remove items from the digital menu.</p>
           </div>
           <button
             onClick={openAddModal}
@@ -184,7 +138,7 @@ const MenuItems = () => {
 
         {categories.length === 0 && !loading && (
           <p className="text-sm text-brown-light mb-4 bg-white p-3 rounded-lg border border-brown/10">
-            Create a category first before adding menu items.
+            No menu categories are available. Add a category before creating menu items.
           </p>
         )}
 
@@ -225,38 +179,13 @@ const MenuItems = () => {
                     </span>
                   </div>
                   <p className="text-xs text-brown-light mt-1">{item.category?.name}</p>
-
-                  <div className="flex items-center gap-2 mt-3">
-                    <button
-                      onClick={() => toggleField(item, "featured")}
-                      className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full border transition-colors ${
-                        item.featured
-                          ? "bg-accent/15 text-accent border-accent/30"
-                          : "text-brown-light border-brown/15 hover:border-accent/40"
-                      }`}
-                    >
-                      <Heart size={12} /> Most Loved
-                    </button>
-                    <button
-                      onClick={() => toggleField(item, "available")}
-                      className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full border transition-colors ${
-                        !item.available
-                          ? "bg-red-50 text-red-500 border-red-200"
-                          : "text-brown-light border-brown/15 hover:border-red-300"
-                      }`}
-                    >
-                      {item.available ? <EyeOff size={12} /> : <Eye size={12} />}
-                      {item.available ? "Mark unavailable" : "Mark available"}
-                    </button>
-                  </div>
+                  {item.variants?.length > 0 && (
+                    <p className="mt-1 text-xs text-brown-light">
+                      {item.variants.map((variant) => `${variant.label}: ₹${variant.salePrice ?? variant.price}`).join(" · ")}
+                    </p>
+                  )}
 
                   <div className="flex justify-end gap-3 mt-3 pt-3 border-t border-brown/5">
-                    <button
-                      onClick={() => openEditModal(item)}
-                      className="flex items-center gap-1 text-xs font-semibold text-brown-light hover:text-accent"
-                    >
-                      <Pencil size={14} /> Edit
-                    </button>
                     <button
                       onClick={() => handleDelete(item._id)}
                       className="flex items-center gap-1 text-xs font-semibold text-brown-light hover:text-red-500"
@@ -276,7 +205,7 @@ const MenuItems = () => {
           <div className="bg-cream w-full sm:max-w-lg sm:rounded-xl2 rounded-t-2xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between p-5 border-b border-brown/10 sticky top-0 bg-cream">
               <h2 className="font-display text-lg font-semibold text-brown-dark">
-                {editingId ? "Edit item" : "Add new item"}
+                Add new item
               </h2>
               <button onClick={() => setModalOpen(false)} className="text-brown-light hover:text-brown-dark">
                 <X size={20} />
@@ -365,27 +294,6 @@ const MenuItems = () => {
                 />
               </div>
 
-              <div className="flex gap-4">
-                <label className="flex items-center gap-2 text-sm text-brown-dark">
-                  <input
-                    type="checkbox"
-                    checked={form.available}
-                    onChange={(e) => setForm({ ...form, available: e.target.checked })}
-                    className="accent-accent w-4 h-4"
-                  />
-                  Available
-                </label>
-                <label className="flex items-center gap-2 text-sm text-brown-dark">
-                  <input
-                    type="checkbox"
-                    checked={form.featured}
-                    onChange={(e) => setForm({ ...form, featured: e.target.checked })}
-                    className="accent-accent w-4 h-4"
-                  />
-                  Most Loved
-                </label>
-              </div>
-
               {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
 
               <button
@@ -393,7 +301,7 @@ const MenuItems = () => {
                 disabled={saving}
                 className="w-full bg-accent text-white font-semibold py-3 rounded-full hover:bg-accent-dark transition-colors disabled:opacity-70"
               >
-                {saving ? "Saving…" : editingId ? "Save changes" : "Add item"}
+                {saving ? "Adding…" : "Add item"}
               </button>
             </form>
           </div>

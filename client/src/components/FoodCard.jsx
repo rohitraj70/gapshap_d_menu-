@@ -1,13 +1,10 @@
 import { memo } from "react";
-import { Plus, Minus, ImageOff } from "lucide-react";
+import { ImageOff } from "lucide-react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import FavoriteButton from "./FavoriteButton";
-import { useFavorites } from "../context/FavoritesContext";
 
 const FoodCard = memo(({ item }) => {
-  const { orders, addToOrders, updateOrderQty } = useFavorites();
-  const current = orders.find((f) => f.menuItemId === item._id || f._id === item._id);
   const priceOptions = item.variants?.length
     ? item.variants.map((variant) => ({
         price: variant.salePrice ?? variant.price,
@@ -69,9 +66,11 @@ const FoodCard = memo(({ item }) => {
             <p className="mt-0.5 line-clamp-2 text-[11px] text-brown-light dark:text-[#d7bba3] sm:text-xs">{item.description}</p>
           )}
           {item.variants?.length > 0 && (
-            <p className="mt-1 line-clamp-1 text-[10px] text-brown-light dark:text-[#d7bba3] sm:text-[11px]">
-              {item.variants.map((variant) => `${variant.label}: ₹${variant.salePrice ?? variant.price}`).join(" · ")}
-            </p>
+            <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-brown-light dark:text-[#d7bba3] sm:text-[11px]">
+              {item.variants.map((variant) => (
+                <span key={variant.label}>{variant.label}: ₹{variant.salePrice ?? variant.price}</span>
+              ))}
+            </div>
           )}
         </Link>
 
@@ -82,42 +81,6 @@ const FoodCard = memo(({ item }) => {
             ₹{startingPrice}
             {hasDiscount && <span className="ml-1 text-[10px] font-bold text-green-600">{discountPercent}% off</span>}
           </span>
-
-          {!item.available ? (
-            <span className="text-xs text-brown-light dark:text-[#d7bba3]">Not available</span>
-          ) : current ? (
-            <div className="flex h-9 min-w-[5.5rem] shrink-0 items-center justify-between gap-1 rounded-full bg-[#f6efe7] px-1.5 py-1 dark:bg-[#352a25]">
-              <button
-                onClick={() => updateOrderQty(current._id, current.qty - 1)}
-                aria-label="Decrease quantity"
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-brown-dark shadow-sm hover:text-accent dark:bg-[#2b211c] dark:text-[#fff8f0]"
-              >
-                <Minus size={13} />
-              </button>
-              <span className="w-4 text-center text-sm font-semibold text-brown-dark dark:text-[#fff8f0]">{current.qty}</span>
-              <button
-                onClick={() => updateOrderQty(current._id, current.qty + 1)}
-                aria-label="Increase quantity"
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-brown-dark shadow-sm hover:text-accent dark:bg-[#2b211c] dark:text-[#fff8f0]"
-              >
-                <Plus size={13} />
-              </button>
-            </div>
-          ) : item.variants?.length > 1 ? (
-            <Link
-              to={`/food/${item._id}`}
-              className="rounded-full bg-brown px-3 py-1.5 text-xs font-semibold text-cream transition-colors hover:bg-brown-dark"
-            >
-              Choose size
-            </Link>
-          ) : (
-            <button
-              onClick={() => addToOrders(item, 1)}
-              className="flex items-center gap-1 rounded-full bg-brown px-3 py-1.5 text-xs font-semibold text-cream transition-colors hover:bg-brown-dark"
-            >
-              <Plus size={13} /> Add
-            </button>
-          )}
         </div>
       </div>
     </motion.div>

@@ -32,19 +32,6 @@ export const fetchMenu = (params) => api.get("/menu", { params });
 export const fetchMenuItem = (id) => api.get(`/menu/${id}`);
 export const fetchMenuByCategory = (categoryId) => api.get(`/menu/category/${categoryId}`);
 
-// Orders
-export const createOrder = (payload) => api.post("/orders", payload);
-export const getOrders = () => api.get("/orders");
-export const getOrderAnalytics = (month) => api.get("/orders/analytics", { params: month ? { month } : {} });
-export const getDashboardOrderStats = () => api.get("/orders/analytics-summary");
-export const getOrderById = (id) => api.get(`/orders/${id}`);
-export const getOrderPushNotificationConfig = () => api.get("/orders/push-notifications/config");
-export const saveOrderPushSubscription = (id, subscription) =>
-  api.post(`/orders/${id}/push-subscription`, { subscription });
-export const removeOrderPushSubscription = (id, endpoint) =>
-  api.delete(`/orders/${id}/push-subscription`, { data: { endpoint } });
-export const updateOrderStatus = (id, status, declineReason = "") => api.put(`/orders/${id}/status`, { status, declineReason });
-
 export const submitFeedback = (payload) => api.post("/feedback", payload);
 export const getFeedback = () => api.get("/feedback");
 

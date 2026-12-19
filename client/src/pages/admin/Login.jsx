@@ -16,7 +16,7 @@ const Login = () => {
     setLoading(true);
     try {
       await login(form.username, form.password);
-      navigate("/admin/dashboard");
+      navigate("/admin/menu");
     } catch (err) {
       setError(err.response?.data?.message || "Invalid username or password");
     } finally {

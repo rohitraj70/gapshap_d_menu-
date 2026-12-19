@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Tags, UtensilsCrossed, LogOut, Menu, X, ClipboardList, MessageSquareText, Ban } from "lucide-react";
+import { UtensilsCrossed, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { getOrders } from "../services/api";
 
 const links = [
-  { to: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/admin/orders", label: "Orders", icon: ClipboardList },
-  { to: "/admin/feedback", label: "Feedback", icon: MessageSquareText },
-  { to: "/admin/categories", label: "Categories", icon: Tags },
   { to: "/admin/menu", label: "Menu Items", icon: UtensilsCrossed },
-  { to: "/admin/blocked-devices", label: "Blocked Devices", icon: Ban },
 ];
 
 const AdminSidebar = () => {
@@ -18,34 +12,10 @@ const AdminSidebar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
     setDrawerOpen(false);
   }, [location.pathname]);
-
-  useEffect(() => {
-    let active = true;
-
-    const loadPendingCount = async () => {
-      try {
-        const response = await getOrders();
-        if (active) {
-          setPendingCount((response.data.data || []).filter((order) => order.status === "pending").length);
-        }
-      } catch (error) {
-        console.error(error);
-      }
-    };
-
-    loadPendingCount();
-    const interval = setInterval(loadPendingCount, 15000);
-
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, []);
 
   const handleLogout = () => {
     logout();
@@ -69,11 +39,6 @@ const AdminSidebar = () => {
           className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-brown-dark text-cream shadow-card"
         >
           <Menu size={21} />
-          {pendingCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white ring-2 ring-cream">
-              {pendingCount > 99 ? "99+" : pendingCount}
-            </span>
-          )}
         </button>
       </div>
 
@@ -114,11 +79,6 @@ const AdminSidebar = () => {
           >
             <Icon size={18} />
             <span className="flex-1">{label}</span>
-            {to === "/admin/orders" && pendingCount > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
-                {pendingCount > 99 ? "99+" : pendingCount}
-              </span>
-            )}
           </NavLink>
         ))}
       </nav>
